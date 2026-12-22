@@ -34,6 +34,7 @@ import (
 const usage = `Usage: kai [global flags] <command> [arguments] [flags]
   auth login | status | logout
   sources list | create | sample | sync | delete
+  schema export [--dialect postgres|mysql|mariadb] (--name NAME | --source-id ID [--name NAME]) (--db DSN | --db-env NAME | --db-stdin) [--tables LIST | --schemas LIST] [--dry-run]
   query "prompt" (--source ID | --tenant-token-env NAME)
   explain "sql" | --file FILE
   meanings list | suggest | check | confirm | revoke
@@ -62,6 +63,7 @@ type command struct {
 	profile       string
 	settings      config.Profile
 	json, version bool
+	schemaDryRun  bool
 	timeout       time.Duration
 
 	cfg    *config.Config
@@ -119,7 +121,7 @@ func (c *command) execute(args []string) (any, error) {
 	}
 	c.name, args = args[0], args[1:]
 	switch c.name {
-	case "auth", "sources", "meanings", "tenant-policy", "metrics":
+	case "auth", "sources", "schema", "meanings", "tenant-policy", "metrics":
 		if err := c.parseFlags(args); err != nil {
 			return nil, err
 		}
@@ -135,6 +137,8 @@ func (c *command) execute(args []string) (any, error) {
 		return c.auth(args)
 	case "sources list", "sources create", "sources sample", "sources sync", "sources delete":
 		return c.sources(args)
+	case "schema export":
+		return c.schemaExport(args)
 	case "query":
 		return c.query(args)
 	case "explain":
@@ -215,6 +219,9 @@ func (c *command) parse(args []string, n int) error {
 	}
 	if c.timeout <= 0 {
 		return usageError("--timeout must be positive")
+	}
+	if c.schemaDryRun {
+		return nil
 	}
 	cfg, err := config.Load()
 	if err != nil {

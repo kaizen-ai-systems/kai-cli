@@ -20,10 +20,10 @@ import (
 
 func TestBuildVersion(t *testing.T) {
 	for _, tc := range []struct{ version, module, want string }{
-		{"dev", "v0.25.1", "v0.25.1"},
+		{"dev", "v0.26.0", "v0.26.0"},
 		{"dev", "(devel)", "dev"},
 		{"dev", "", "dev"},
-		{"custom", "v0.25.1", "custom"},
+		{"custom", "v0.26.0", "custom"},
 	} {
 		info := &debug.BuildInfo{Main: debug.Module{Version: tc.module}}
 		if got := buildVersion(tc.version, info); got != tc.want {

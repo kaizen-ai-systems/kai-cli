@@ -117,6 +117,63 @@ Set the source variables to IDs from the create or list responses. For
 sent to the API for registration and never saved in the CLI config. Sample
 creates or reopens Orders Sample where available. Only live sources support sync.
 
+## Export a private schema
+
+Run inside your VPC with a read-only database role. The default is
+`--dialect postgres`. See below for MySQL and MariaDB.
+Preview the exact request locally without an API key, then upload with your
+owner key configured.
+
+```sh
+kai schema export --db-env DATABASE_URL --name billing-vpc --tables invoices,public.plans --dry-run
+kai schema export --db-env DATABASE_URL --name billing-vpc --tables invoices,public.plans
+printenv DATABASE_URL | kai schema export --db-stdin --source-id "$SOURCE" --schemas public,billing
+```
+
+Save the returned `sourceId` as `SOURCE`. Use `--source-id` to replace the
+manual schema after a migration. Omit `--name` on updates to keep the name.
+`--db` also accepts a DSN directly, but command arguments can appear in
+shell history and process listings. Prefer `--db-env` or piped `--db-stdin`.
+
+The default schema is `public`. Choose either `--schemas` or `--tables`.
+Bare table names resolve to `public`. The export includes schema-qualified
+base tables, column names, types, nullability, primary keys and foreign keys
+between exported tables. It excludes partition children and any key with a
+column that the role cannot read. The CLI reads only
+catalog metadata and keeps the DSN and table data local. Use `--tables` to
+stay within 100 tables, 2,000 columns and 500 KiB of JSON.
+
+For MySQL 8.0+ or MariaDB 10.6+, add `--dialect mysql`. `--dialect mariadb` does
+the same and registers the source as `mysql`. Write the DSN in Go driver format.
+
+```sh
+export MYSQL_DSN='kai_readonly:PASSWORD@tcp(db.internal:3306)/billing?tls=true'
+kai schema export --dialect mysql --db-env MYSQL_DSN --name billing-mysql --dry-run
+kai schema export --dialect mysql --db-env MYSQL_DSN --name billing-mysql --schemas billing,shared
+```
+
+Every table is exported as `database.table`. Bare names in `--tables`, and an
+export without `--tables` or `--schemas`, use the database in the DSN. Database
+names are case-sensitive. System databases and views are refused or skipped, and
+so is a DSN that sets server variables. Types are exported in full, including
+the members of an `ENUM` or `SET`.
+
+Use `tls=true` for any server that is not local. The CLI refuses
+`tls=preferred`, `tls=skip-verify` and `allowFallbackToPlaintext`, and
+`allowCleartextPasswords` without `tls=true`. On Linux, set `SSL_CERT_FILE` to
+trust a private certificate authority.
+
+Query the uploaded source with its returned `sourceId`:
+
+```sh
+kai query "Count invoices" --source "$MYSQL_SOURCE" --dialect mysql --mode sql-only
+```
+
+Set the tenant policy with `kai tenant-policy set "$MYSQL_SOURCE" --file policy.json`.
+Use `sql-only` for manual sources. To run tenant-scoped SQL inside your VPC on
+PostgreSQL, MySQL or MariaDB, use an SDK's verified runner: `executeVerified` in
+TypeScript, `execute_verified` in Python or `ExecuteVerified` in Go.
+
 ## Query and explain
 
 For owner queries, set `SOURCE` to the ID of the source you want to query. The defaults are
@@ -200,8 +257,10 @@ kai meanings revoke "$SOURCE" "$DECODE_ID" --expected-version "$ACTIVE_VERSION"
 
 ## Tenant isolation
 
-Use a connected PostgreSQL source with the appropriate schema. For example,
-a column-scoped `policy.json` can contain the following input if the tenant
+Use a connected or manual PostgreSQL source, or a manual MySQL source, which
+also covers MariaDB. A policy on a manual MySQL source names tables as
+`database.table` and cannot set `rlsSessionSetting`. For example, a
+column-scoped `policy.json` can contain the following input if the tenant
 column is named `org_id` and stores text.
 
 ```json
@@ -216,6 +275,10 @@ export TENANT_TOKEN
 kai query "Count orders" --tenant-token-env TENANT_TOKEN
 unset TENANT_TOKEN
 ```
+
+That query uses the default `sql-and-results` mode, which needs a connected
+source. For a manual PostgreSQL source, add `--mode sql-only`. For a manual MySQL
+or MariaDB source, add `--dialect mysql --mode sql-only`.
 
 For a schema-per-tenant policy, use `kai mint-token "$SOURCE" --tenant-schema org_a`.
 The default output is the secret token alone. `--json` includes the token and

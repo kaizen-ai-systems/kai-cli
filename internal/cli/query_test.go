@@ -93,6 +93,33 @@ func TestTenantQuery(t *testing.T) {
 	}
 }
 
+// Manual MySQL and MariaDB sources both use dialect mysql and return SQL only.
+func TestMySQLTenantQuery(t *testing.T) {
+	setup(t)
+	t.Setenv("TENANT", "kzt_v1.tenant")
+	args := strings.Fields("query count --tenant-token-env TENANT --dialect mysql --mode sql-only")
+	for mode, sql := range map[string]string{
+		"column_ast":        "SELECT COUNT(*) FROM billing.invoices i WHERE i.tenant_id = CAST('acme' AS BINARY)",
+		"schema_per_tenant": "SELECT COUNT(*) FROM org_a.invoices",
+	} {
+		body := `{"status":"completed","result":{"sql":"` + sql + `"},"tenantScope":{"mode":"` + mode + `","verified":true,"scopedTables":1,"sharedReferenceTables":0,"rlsArmed":false,"checker":"sql_parser_mysql"}}`
+		http.DefaultTransport = transport(func(r *http.Request) (*http.Response, error) {
+			checkRequest(t, r, "POST", interactivePath, "kzt_v1.tenant", `{"prompt":"count","dialect":"mysql","mode":"sql-only"}`)
+			return response(200, body)
+		})
+		out, diag := run(t, 0, "", args...)
+		receipt := "Tenant scope: verified=true mode=" + mode + " scopedTables=1 sharedReferenceTables=0 rlsArmed=false checker=sql_parser_mysql\n"
+		if !strings.Contains(out, "SQL: "+sql+"\n") || !strings.Contains(out, receipt) || diag != "" {
+			t.Fatalf("%s: out %q err %q", mode, out, diag)
+		}
+		out, diag = run(t, 0, "", append(args, "--json")...)
+		equalJSON(t, out, body)
+		if diag != "" {
+			t.Fatal(diag)
+		}
+	}
+}
+
 func TestInteractiveAndExplicitConsumption(t *testing.T) {
 	setup(t)
 	t.Setenv("KAIZEN_API_KEY", "")
