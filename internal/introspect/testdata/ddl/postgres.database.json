@@ -1,0 +1,524 @@
+{
+ "Tables": [
+  {
+   "name": "billing.import_rows",
+   "columns": [
+    {
+     "name": "line",
+     "type": "integer",
+     "nullable": true
+    },
+    {
+     "name": "body",
+     "type": "text",
+     "nullable": true
+    }
+   ]
+  },
+  {
+   "name": "billing.plans",
+   "columns": [
+    {
+     "name": "code",
+     "type": "text"
+    },
+    {
+     "name": "price",
+     "type": "numeric"
+    }
+   ],
+   "primaryKey": [
+    "code"
+   ]
+  },
+  {
+   "name": "public.Audit.Log",
+   "columns": [
+    {
+     "name": "Org Id",
+     "type": "text"
+    },
+    {
+     "name": "select",
+     "type": "integer",
+     "nullable": true
+    },
+    {
+     "name": "quo\"te",
+     "type": "text",
+     "nullable": true
+    }
+   ]
+  },
+  {
+   "name": "public.seats",
+   "columns": [
+    {
+     "name": "org_id",
+     "type": "text"
+    },
+    {
+     "name": "team_id",
+     "type": "bigint"
+    },
+    {
+     "name": "user_id",
+     "type": "uuid"
+    },
+    {
+     "name": "plan_code",
+     "type": "text"
+    },
+    {
+     "name": "state",
+     "type": "USER-DEFINED"
+    },
+    {
+     "name": "month",
+     "type": "date"
+    },
+    {
+     "name": "note",
+     "type": "text",
+     "nullable": true
+    }
+   ],
+   "primaryKey": [
+    "org_id",
+    "team_id",
+    "user_id",
+    "month"
+   ],
+   "foreignKeys": [
+    {
+     "columns": [
+      "plan_code"
+     ],
+     "refTable": "billing.plans",
+     "refColumns": [
+      "code"
+     ]
+    },
+    {
+     "columns": [
+      "org_id",
+      "team_id"
+     ],
+     "refTable": "public.teams",
+     "refColumns": [
+      "org_id",
+      "id"
+     ]
+    },
+    {
+     "columns": [
+      "org_id",
+      "user_id"
+     ],
+     "refTable": "public.users",
+     "refColumns": [
+      "org_id",
+      "id"
+     ]
+    }
+   ]
+  },
+  {
+   "name": "public.all_types",
+   "columns": [
+    {
+     "name": "c_smallint",
+     "type": "smallint",
+     "nullable": true
+    },
+    {
+     "name": "c_integer",
+     "type": "integer",
+     "nullable": true
+    },
+    {
+     "name": "c_bigint",
+     "type": "bigint",
+     "nullable": true
+    },
+    {
+     "name": "c_real",
+     "type": "real",
+     "nullable": true
+    },
+    {
+     "name": "c_double",
+     "type": "double precision",
+     "nullable": true
+    },
+    {
+     "name": "c_numeric",
+     "type": "numeric",
+     "nullable": true
+    },
+    {
+     "name": "c_numeric_mod",
+     "type": "numeric",
+     "nullable": true
+    },
+    {
+     "name": "c_money",
+     "type": "money",
+     "nullable": true
+    },
+    {
+     "name": "c_boolean",
+     "type": "boolean",
+     "nullable": true
+    },
+    {
+     "name": "c_character",
+     "type": "character",
+     "nullable": true
+    },
+    {
+     "name": "c_varchar",
+     "type": "character varying",
+     "nullable": true
+    },
+    {
+     "name": "c_text",
+     "type": "text",
+     "nullable": true
+    },
+    {
+     "name": "c_internal_char",
+     "type": "\"char\"",
+     "nullable": true
+    },
+    {
+     "name": "c_name",
+     "type": "name",
+     "nullable": true
+    },
+    {
+     "name": "c_bytea",
+     "type": "bytea",
+     "nullable": true
+    },
+    {
+     "name": "c_bit",
+     "type": "bit",
+     "nullable": true
+    },
+    {
+     "name": "c_varbit",
+     "type": "bit varying",
+     "nullable": true
+    },
+    {
+     "name": "c_uuid",
+     "type": "uuid",
+     "nullable": true
+    },
+    {
+     "name": "c_date",
+     "type": "date",
+     "nullable": true
+    },
+    {
+     "name": "c_time",
+     "type": "time without time zone",
+     "nullable": true
+    },
+    {
+     "name": "c_timetz",
+     "type": "time with time zone",
+     "nullable": true
+    },
+    {
+     "name": "c_timestamp",
+     "type": "timestamp without time zone",
+     "nullable": true
+    },
+    {
+     "name": "c_timestamptz",
+     "type": "timestamp with time zone",
+     "nullable": true
+    },
+    {
+     "name": "c_interval",
+     "type": "interval",
+     "nullable": true
+    },
+    {
+     "name": "c_interval_fields",
+     "type": "interval",
+     "nullable": true
+    },
+    {
+     "name": "c_json",
+     "type": "json",
+     "nullable": true
+    },
+    {
+     "name": "c_jsonb",
+     "type": "jsonb",
+     "nullable": true
+    },
+    {
+     "name": "c_jsonpath",
+     "type": "jsonpath",
+     "nullable": true
+    },
+    {
+     "name": "c_xml",
+     "type": "xml",
+     "nullable": true
+    },
+    {
+     "name": "c_inet",
+     "type": "inet",
+     "nullable": true
+    },
+    {
+     "name": "c_cidr",
+     "type": "cidr",
+     "nullable": true
+    },
+    {
+     "name": "c_macaddr",
+     "type": "macaddr",
+     "nullable": true
+    },
+    {
+     "name": "c_macaddr8",
+     "type": "macaddr8",
+     "nullable": true
+    },
+    {
+     "name": "c_point",
+     "type": "point",
+     "nullable": true
+    },
+    {
+     "name": "c_line",
+     "type": "line",
+     "nullable": true
+    },
+    {
+     "name": "c_lseg",
+     "type": "lseg",
+     "nullable": true
+    },
+    {
+     "name": "c_box",
+     "type": "box",
+     "nullable": true
+    },
+    {
+     "name": "c_path",
+     "type": "path",
+     "nullable": true
+    },
+    {
+     "name": "c_polygon",
+     "type": "polygon",
+     "nullable": true
+    },
+    {
+     "name": "c_circle",
+     "type": "circle",
+     "nullable": true
+    },
+    {
+     "name": "c_tsvector",
+     "type": "tsvector",
+     "nullable": true
+    },
+    {
+     "name": "c_tsquery",
+     "type": "tsquery",
+     "nullable": true
+    },
+    {
+     "name": "c_oid",
+     "type": "oid",
+     "nullable": true
+    },
+    {
+     "name": "c_regclass",
+     "type": "regclass",
+     "nullable": true
+    },
+    {
+     "name": "c_pg_lsn",
+     "type": "pg_lsn",
+     "nullable": true
+    },
+    {
+     "name": "c_int4range",
+     "type": "int4range",
+     "nullable": true
+    },
+    {
+     "name": "c_tstzrange",
+     "type": "tstzrange",
+     "nullable": true
+    },
+    {
+     "name": "c_nummultirange",
+     "type": "nummultirange",
+     "nullable": true
+    },
+    {
+     "name": "c_enum",
+     "type": "USER-DEFINED",
+     "nullable": true
+    },
+    {
+     "name": "c_enum_array",
+     "type": "ARRAY",
+     "nullable": true
+    },
+    {
+     "name": "c_varchar_array",
+     "type": "ARRAY",
+     "nullable": true
+    }
+   ]
+  },
+  {
+   "name": "public.contacts",
+   "columns": [
+    {
+     "name": "org_id",
+     "type": "text"
+    },
+    {
+     "name": "address",
+     "type": "USER-DEFINED"
+    }
+   ]
+  },
+  {
+   "name": "public.events",
+   "columns": [
+    {
+     "name": "org_id",
+     "type": "text"
+    },
+    {
+     "name": "id",
+     "type": "bigint"
+    },
+    {
+     "name": "created_at",
+     "type": "timestamp without time zone"
+    }
+   ],
+   "primaryKey": [
+    "org_id",
+    "id",
+    "created_at"
+   ]
+  },
+  {
+   "name": "public.teams",
+   "columns": [
+    {
+     "name": "org_id",
+     "type": "text"
+    },
+    {
+     "name": "id",
+     "type": "bigint"
+    },
+    {
+     "name": "name",
+     "type": "character varying"
+    },
+    {
+     "name": "settings",
+     "type": "jsonb",
+     "nullable": true
+    }
+   ],
+   "primaryKey": [
+    "org_id",
+    "id"
+   ]
+  },
+  {
+   "name": "public.users",
+   "columns": [
+    {
+     "name": "org_id",
+     "type": "text"
+    },
+    {
+     "name": "id",
+     "type": "uuid"
+    },
+    {
+     "name": "email",
+     "type": "USER-DEFINED",
+     "nullable": true
+    },
+    {
+     "name": "displayName",
+     "type": "text",
+     "nullable": true
+    },
+    {
+     "name": "labels",
+     "type": "ARRAY"
+    },
+    {
+     "name": "scores",
+     "type": "ARRAY",
+     "nullable": true
+    },
+    {
+     "name": "created_at",
+     "type": "timestamp with time zone",
+     "nullable": true
+    },
+    {
+     "name": "email_length",
+     "type": "integer",
+     "nullable": true
+    },
+    {
+     "name": "exclude",
+     "type": "boolean",
+     "nullable": true
+    }
+   ],
+   "primaryKey": [
+    "org_id",
+    "id"
+   ]
+  }
+ ],
+ "Notes": {
+  "Collations": {
+   "public.seats": {
+    "plan_code": {
+     "Schema": "pg_catalog",
+     "Name": "C"
+    }
+   },
+   "public.teams": {
+    "org_id": {
+     "Schema": "pg_catalog",
+     "Name": "C"
+    }
+   },
+   "public.users": {
+    "displayName": {
+     "Schema": "public",
+     "Name": "numeric_order"
+    }
+   }
+  },
+  "Partitioned": {
+   "public.events": true
+  }
+ }
+}

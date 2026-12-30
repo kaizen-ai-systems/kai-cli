@@ -1,0 +1,7 @@
+image: mysql:8.4
+tool: mysqldump  Ver 8.4.13 for Linux on aarch64 (MySQL Community Server - GPL)
+source: mysql.sql sha256 b42674ec387ac01395c4e2d34a09423bd6d4cebd14e6ba2d406acb0472dcfc7d
+commands:
+mysqldump --no-data --skip-triggers --skip-add-drop-table --no-tablespaces --skip-lock-tables --skip-column-statistics -h replica.internal -u readonly -p appdb users teams seats > three-tables.sql
+mysqldump --no-data --no-tablespaces --skip-lock-tables --skip-column-statistics -h replica.internal -u readonly -p --databases appdb > database.sql
+mysqldump --no-data --no-tablespaces --skip-lock-tables -h replica.internal -u readonly -p appdb users teams seats > histogram.sql

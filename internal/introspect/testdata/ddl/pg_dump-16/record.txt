@@ -1,0 +1,6 @@
+image: postgres:16
+tool: pg_dump (PostgreSQL) 16.16 (Debian 16.16-1.pgdg13+1)
+source: postgres.sql sha256 e5575562155ed5dc3d83ca71030d961c32ab6a221caa6e64e9697647411d5c43
+commands:
+pg_dump --schema-only --no-owner --no-privileges -h replica.internal -U readonly -d appdb -t public.users -t public.teams -t public.seats > three-tables.sql
+pg_dump --schema-only -h replica.internal -U readonly -d appdb > database.sql

@@ -30,9 +30,12 @@ func TestKeyPrefix(t *testing.T) {
 	if got := KeyPrefix(key); got != "kz_live_01234567…" {
 		t.Errorf("issued key prefix = %q", got)
 	}
+	if got := KeyPrefix("kz_mint_" + key[8:]); got != "kz_mint_01234567…" {
+		t.Errorf("restricted key prefix = %q", got)
+	}
 	for _, invalid := range []string{
 		"short", "0123456789abcdef", "kz_123456789012界secret", key[:16], key[:len(key)-1], key + "a",
-		"kz_live_g" + key[9:], "kzt_v1.tenant.signature", "user:secret@tcp(db)/test", "host=db password=secret",
+		"kz_live_g" + key[9:], "kz_mint_" + key[9:], "kz_mint_g" + key[9:], "kz_test_" + key[8:], "KZ_MINT_" + key[8:], "kzt_v1.tenant.signature", "user:secret@tcp(db)/test", "host=db password=secret",
 	} {
 		if KeyPrefix(invalid) != "***" {
 			t.Errorf("unrecognized key %q was not masked", invalid)
@@ -115,6 +118,25 @@ func TestSplitRedaction(t *testing.T) {
 			if strings.Contains(strings.ToLower(b.String()), "private") || !strings.Contains(b.String(), "[REDACTED]") {
 				t.Fatalf("split %d of %q: %q", i, secret, b.String())
 			}
+		}
+	}
+}
+
+func TestRedactionChanges(t *testing.T) {
+	w := &RedactingWriter{Secrets: []string{"hunter22"}}
+	for s, want := range map[string]int{
+		"":                                    0,
+		"plain text\n":                        0,
+		"already [redacted]":                  0,
+		"one hunter22":                        1,
+		"hunter22 and hunter22":               2,
+		"[redacted] hunter22":                 1,
+		"kz_live_abc":                         1,
+		"a\x1b[31mb":                          1,
+		"\x1b]0;x\x07 kz_live_abc hunter22 x": 3,
+	} {
+		if got := w.Changes(s); got != want {
+			t.Errorf("%q: %d, want %d", s, got, want)
 		}
 	}
 }

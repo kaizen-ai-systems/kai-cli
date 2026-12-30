@@ -145,7 +145,7 @@ func MySQL(ctx context.Context, db *sql.DB, schemas []string, wanted map[string]
 			return errors.New("cannot decode table metadata")
 		}
 		// The catalog can match Billing for billing, which is another database.
-		if !slices.Contains(schemas, schema) || len(wanted) > 0 && !wanted[schema+"."+table] {
+		if !slices.Contains(schemas, schema) || out.left(schema+"."+table) {
 			return nil
 		}
 		if strings.Contains(schema+table, ".") {

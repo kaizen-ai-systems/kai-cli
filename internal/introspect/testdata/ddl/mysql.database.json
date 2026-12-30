@@ -1,0 +1,422 @@
+{
+ "Tables": [
+  {
+   "name": "appdb.Audit`Log",
+   "columns": [
+    {
+     "name": "Org Id",
+     "type": "varchar(64)"
+    },
+    {
+     "name": "select",
+     "type": "int",
+     "nullable": true
+    },
+    {
+     "name": "hidden",
+     "type": "int",
+     "nullable": true
+    },
+    {
+     "name": "legacy",
+     "type": "varchar(20) character set gbk",
+     "nullable": true
+    }
+   ]
+  },
+  {
+   "name": "appdb.all_types",
+   "columns": [
+    {
+     "name": "c_tinyint",
+     "type": "tinyint(1)",
+     "nullable": true
+    },
+    {
+     "name": "c_smallint",
+     "type": "smallint",
+     "nullable": true
+    },
+    {
+     "name": "c_mediumint",
+     "type": "mediumint unsigned",
+     "nullable": true
+    },
+    {
+     "name": "c_int",
+     "type": "int",
+     "nullable": true
+    },
+    {
+     "name": "c_bigint",
+     "type": "bigint",
+     "nullable": true
+    },
+    {
+     "name": "c_zerofill",
+     "type": "int(8) unsigned zerofill",
+     "nullable": true
+    },
+    {
+     "name": "c_decimal",
+     "type": "decimal(12,4)",
+     "nullable": true
+    },
+    {
+     "name": "c_float",
+     "type": "float",
+     "nullable": true
+    },
+    {
+     "name": "c_double",
+     "type": "double",
+     "nullable": true
+    },
+    {
+     "name": "c_bit",
+     "type": "bit(3)",
+     "nullable": true
+    },
+    {
+     "name": "c_date",
+     "type": "date",
+     "nullable": true
+    },
+    {
+     "name": "c_datetime",
+     "type": "datetime(6)",
+     "nullable": true
+    },
+    {
+     "name": "c_timestamp",
+     "type": "timestamp",
+     "nullable": true
+    },
+    {
+     "name": "c_time",
+     "type": "time",
+     "nullable": true
+    },
+    {
+     "name": "c_year",
+     "type": "year",
+     "nullable": true
+    },
+    {
+     "name": "c_char",
+     "type": "char(3)",
+     "nullable": true
+    },
+    {
+     "name": "c_varchar",
+     "type": "varchar(10)",
+     "nullable": true
+    },
+    {
+     "name": "c_binary",
+     "type": "binary(16)",
+     "nullable": true
+    },
+    {
+     "name": "c_varbinary",
+     "type": "varbinary(16)",
+     "nullable": true
+    },
+    {
+     "name": "c_tinyblob",
+     "type": "tinyblob",
+     "nullable": true
+    },
+    {
+     "name": "c_blob",
+     "type": "blob",
+     "nullable": true
+    },
+    {
+     "name": "c_mediumblob",
+     "type": "mediumblob",
+     "nullable": true
+    },
+    {
+     "name": "c_longblob",
+     "type": "longblob",
+     "nullable": true
+    },
+    {
+     "name": "c_tinytext",
+     "type": "tinytext",
+     "nullable": true
+    },
+    {
+     "name": "c_text",
+     "type": "text",
+     "nullable": true
+    },
+    {
+     "name": "c_mediumtext",
+     "type": "mediumtext",
+     "nullable": true
+    },
+    {
+     "name": "c_longtext",
+     "type": "longtext",
+     "nullable": true
+    },
+    {
+     "name": "c_json",
+     "type": "json",
+     "nullable": true
+    },
+    {
+     "name": "c_geometry",
+     "type": "geometry",
+     "nullable": true
+    },
+    {
+     "name": "c_point",
+     "type": "point"
+    },
+    {
+     "name": "c_linestring",
+     "type": "linestring",
+     "nullable": true
+    },
+    {
+     "name": "c_polygon",
+     "type": "polygon",
+     "nullable": true
+    },
+    {
+     "name": "c_multipoint",
+     "type": "multipoint",
+     "nullable": true
+    },
+    {
+     "name": "c_multilinestring",
+     "type": "multilinestring",
+     "nullable": true
+    },
+    {
+     "name": "c_multipolygon",
+     "type": "multipolygon",
+     "nullable": true
+    },
+    {
+     "name": "c_geometrycollection",
+     "type": "geomcollection",
+     "nullable": true
+    }
+   ]
+  },
+  {
+   "name": "appdb.events",
+   "columns": [
+    {
+     "name": "org_id",
+     "type": "varchar(64)"
+    },
+    {
+     "name": "id",
+     "type": "bigint"
+    },
+    {
+     "name": "created_at",
+     "type": "datetime"
+    }
+   ],
+   "primaryKey": [
+    "org_id",
+    "id",
+    "created_at"
+   ]
+  },
+  {
+   "name": "appdb.plans",
+   "columns": [
+    {
+     "name": "code",
+     "type": "varchar(20)"
+    },
+    {
+     "name": "price",
+     "type": "decimal(10,2)"
+    }
+   ],
+   "primaryKey": [
+    "code"
+   ]
+  },
+  {
+   "name": "appdb.seats",
+   "columns": [
+    {
+     "name": "org_id",
+     "type": "varchar(64)"
+    },
+    {
+     "name": "team_id",
+     "type": "bigint unsigned"
+    },
+    {
+     "name": "user_id",
+     "type": "char(36)"
+    },
+    {
+     "name": "plan_code",
+     "type": "varchar(20)"
+    },
+    {
+     "name": "month",
+     "type": "date"
+    },
+    {
+     "name": "note",
+     "type": "text",
+     "nullable": true
+    }
+   ],
+   "primaryKey": [
+    "org_id",
+    "team_id",
+    "user_id",
+    "month"
+   ],
+   "foreignKeys": [
+    {
+     "columns": [
+      "plan_code"
+     ],
+     "refTable": "appdb.plans",
+     "refColumns": [
+      "code"
+     ]
+    },
+    {
+     "columns": [
+      "org_id",
+      "team_id"
+     ],
+     "refTable": "appdb.teams",
+     "refColumns": [
+      "org_id",
+      "id"
+     ]
+    },
+    {
+     "columns": [
+      "org_id",
+      "user_id"
+     ],
+     "refTable": "appdb.users",
+     "refColumns": [
+      "org_id",
+      "id"
+     ]
+    }
+   ]
+  },
+  {
+   "name": "appdb.teams",
+   "columns": [
+    {
+     "name": "org_id",
+     "type": "varchar(64)"
+    },
+    {
+     "name": "id",
+     "type": "bigint unsigned"
+    },
+    {
+     "name": "name",
+     "type": "varchar(255)"
+    },
+    {
+     "name": "settings",
+     "type": "json",
+     "nullable": true
+    }
+   ],
+   "primaryKey": [
+    "org_id",
+    "id"
+   ]
+  },
+  {
+   "name": "appdb.users",
+   "columns": [
+    {
+     "name": "org_id",
+     "type": "varchar(64)"
+    },
+    {
+     "name": "id",
+     "type": "char(36)"
+    },
+    {
+     "name": "email",
+     "type": "varchar(320)",
+     "nullable": true
+    },
+    {
+     "name": "displayName",
+     "type": "varchar(100)",
+     "nullable": true
+    },
+    {
+     "name": "plan",
+     "type": "enum('basic','it''s, complicated','café','a;b','x\\\\y')"
+    },
+    {
+     "name": "flags",
+     "type": "set('a','b (c)','d''e')",
+     "nullable": true
+    },
+    {
+     "name": "email_length",
+     "type": "int",
+     "nullable": true
+    },
+    {
+     "name": "email_upper",
+     "type": "varchar(320)",
+     "nullable": true
+    },
+    {
+     "name": "score",
+     "type": "int"
+    },
+    {
+     "name": "created_at",
+     "type": "timestamp(3)"
+    }
+   ],
+   "primaryKey": [
+    "org_id",
+    "id"
+   ]
+  }
+ ],
+ "Notes": {
+  "Collations": {
+   "appdb.Audit`Log": {
+    "legacy": {
+     "Schema": "",
+     "Name": "gbk_chinese_ci"
+    }
+   },
+   "appdb.users": {
+    "displayName": {
+     "Schema": "",
+     "Name": "utf8mb4_bin"
+    },
+    "email": {
+     "Schema": "",
+     "Name": "latin1_bin"
+    }
+   }
+  },
+  "Partitioned": {
+   "appdb.events": true
+  }
+ }
+}

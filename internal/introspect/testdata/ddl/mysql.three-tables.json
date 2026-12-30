@@ -1,0 +1,159 @@
+{
+ "Tables": [
+  {
+   "name": "appdb.users",
+   "columns": [
+    {
+     "name": "org_id",
+     "type": "varchar(64)"
+    },
+    {
+     "name": "id",
+     "type": "char(36)"
+    },
+    {
+     "name": "email",
+     "type": "varchar(320)",
+     "nullable": true
+    },
+    {
+     "name": "displayName",
+     "type": "varchar(100)",
+     "nullable": true
+    },
+    {
+     "name": "plan",
+     "type": "enum('basic','it''s, complicated','café','a;b','x\\\\y')"
+    },
+    {
+     "name": "flags",
+     "type": "set('a','b (c)','d''e')",
+     "nullable": true
+    },
+    {
+     "name": "email_length",
+     "type": "int",
+     "nullable": true
+    },
+    {
+     "name": "email_upper",
+     "type": "varchar(320)",
+     "nullable": true
+    },
+    {
+     "name": "score",
+     "type": "int"
+    },
+    {
+     "name": "created_at",
+     "type": "timestamp(3)"
+    }
+   ],
+   "primaryKey": [
+    "org_id",
+    "id"
+   ]
+  },
+  {
+   "name": "appdb.teams",
+   "columns": [
+    {
+     "name": "org_id",
+     "type": "varchar(64)"
+    },
+    {
+     "name": "id",
+     "type": "bigint unsigned"
+    },
+    {
+     "name": "name",
+     "type": "varchar(255)"
+    },
+    {
+     "name": "settings",
+     "type": "json",
+     "nullable": true
+    }
+   ],
+   "primaryKey": [
+    "org_id",
+    "id"
+   ]
+  },
+  {
+   "name": "appdb.seats",
+   "columns": [
+    {
+     "name": "org_id",
+     "type": "varchar(64)"
+    },
+    {
+     "name": "team_id",
+     "type": "bigint unsigned"
+    },
+    {
+     "name": "user_id",
+     "type": "char(36)"
+    },
+    {
+     "name": "plan_code",
+     "type": "varchar(20)"
+    },
+    {
+     "name": "month",
+     "type": "date"
+    },
+    {
+     "name": "note",
+     "type": "text",
+     "nullable": true
+    }
+   ],
+   "primaryKey": [
+    "org_id",
+    "team_id",
+    "user_id",
+    "month"
+   ],
+   "foreignKeys": [
+    {
+     "columns": [
+      "org_id",
+      "team_id"
+     ],
+     "refTable": "appdb.teams",
+     "refColumns": [
+      "org_id",
+      "id"
+     ]
+    },
+    {
+     "columns": [
+      "org_id",
+      "user_id"
+     ],
+     "refTable": "appdb.users",
+     "refColumns": [
+      "org_id",
+      "id"
+     ]
+    }
+   ]
+  }
+ ],
+ "Notes": {
+  "Collations": {
+   "appdb.users": {
+    "displayName": {
+     "Schema": "",
+     "Name": "utf8mb4_bin"
+    },
+    "email": {
+     "Schema": "",
+     "Name": "latin1_bin"
+    }
+   }
+  },
+  "Partitioned": {}
+ }
+}

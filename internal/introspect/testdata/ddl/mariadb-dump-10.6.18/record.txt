@@ -1,0 +1,6 @@
+image: mariadb:10.6.18
+tool: mariadb-dump  Ver 10.19 Distrib 10.6.18-MariaDB, for debian-linux-gnu (aarch64)
+source: mariadb.sql sha256 6b596bbf960b89b5234a16b805261e2f64c1a85d42cb0aef243ab425d768dfc8
+commands:
+mariadb-dump --no-data --skip-triggers --skip-add-drop-table --no-tablespaces --skip-lock-tables -h replica.internal -u readonly -p appdb users teams seats > three-tables.sql
+mariadb-dump --no-data --no-tablespaces --skip-lock-tables -h replica.internal -u readonly -p --databases appdb > database.sql

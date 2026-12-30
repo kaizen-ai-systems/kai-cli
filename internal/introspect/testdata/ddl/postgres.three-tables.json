@@ -1,0 +1,168 @@
+{
+ "Tables": [
+  {
+   "name": "public.seats",
+   "columns": [
+    {
+     "name": "org_id",
+     "type": "text"
+    },
+    {
+     "name": "team_id",
+     "type": "bigint"
+    },
+    {
+     "name": "user_id",
+     "type": "uuid"
+    },
+    {
+     "name": "plan_code",
+     "type": "text"
+    },
+    {
+     "name": "state",
+     "type": "USER-DEFINED"
+    },
+    {
+     "name": "month",
+     "type": "date"
+    },
+    {
+     "name": "note",
+     "type": "text",
+     "nullable": true
+    }
+   ],
+   "primaryKey": [
+    "org_id",
+    "team_id",
+    "user_id",
+    "month"
+   ],
+   "foreignKeys": [
+    {
+     "columns": [
+      "org_id",
+      "team_id"
+     ],
+     "refTable": "public.teams",
+     "refColumns": [
+      "org_id",
+      "id"
+     ]
+    },
+    {
+     "columns": [
+      "org_id",
+      "user_id"
+     ],
+     "refTable": "public.users",
+     "refColumns": [
+      "org_id",
+      "id"
+     ]
+    }
+   ]
+  },
+  {
+   "name": "public.teams",
+   "columns": [
+    {
+     "name": "org_id",
+     "type": "text"
+    },
+    {
+     "name": "id",
+     "type": "bigint"
+    },
+    {
+     "name": "name",
+     "type": "character varying"
+    },
+    {
+     "name": "settings",
+     "type": "jsonb",
+     "nullable": true
+    }
+   ],
+   "primaryKey": [
+    "org_id",
+    "id"
+   ]
+  },
+  {
+   "name": "public.users",
+   "columns": [
+    {
+     "name": "org_id",
+     "type": "text"
+    },
+    {
+     "name": "id",
+     "type": "uuid"
+    },
+    {
+     "name": "email",
+     "type": "USER-DEFINED",
+     "nullable": true
+    },
+    {
+     "name": "displayName",
+     "type": "text",
+     "nullable": true
+    },
+    {
+     "name": "labels",
+     "type": "ARRAY"
+    },
+    {
+     "name": "scores",
+     "type": "ARRAY",
+     "nullable": true
+    },
+    {
+     "name": "created_at",
+     "type": "timestamp with time zone",
+     "nullable": true
+    },
+    {
+     "name": "email_length",
+     "type": "integer",
+     "nullable": true
+    },
+    {
+     "name": "exclude",
+     "type": "boolean",
+     "nullable": true
+    }
+   ],
+   "primaryKey": [
+    "org_id",
+    "id"
+   ]
+  }
+ ],
+ "Notes": {
+  "Collations": {
+   "public.seats": {
+    "plan_code": {
+     "Schema": "pg_catalog",
+     "Name": "C"
+    }
+   },
+   "public.teams": {
+    "org_id": {
+     "Schema": "pg_catalog",
+     "Name": "C"
+    }
+   },
+   "public.users": {
+    "displayName": {
+     "Schema": "public",
+     "Name": "numeric_order"
+    }
+   }
+  },
+  "Partitioned": {}
+ }
+}

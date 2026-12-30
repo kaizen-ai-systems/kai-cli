@@ -74,6 +74,16 @@ func (w *RedactingWriter) Redact(s string) string {
 	return s
 }
 
+// Changes counts the places where Write would show something other than s.
+func (w *RedactingWriter) Changes(s string) int {
+	clean := Terminal(s)
+	shown := w.Redact(clean)
+	if shown == s {
+		return 0
+	}
+	return max(1, len(controls.FindAllStringIndex(s, -1))+strings.Count(shown, mask)-strings.Count(clean, mask))
+}
+
 func (w *RedactingWriter) Write(p []byte) (int, error) {
 	end := bytes.LastIndexByte(p, '\n') + 1
 	if end > 0 {
@@ -96,7 +106,7 @@ func (w *RedactingWriter) Flush() error {
 	return err
 }
 
-var issuedKey = regexp.MustCompile(`^kz_live_[0-9a-f]{64}$`)
+var issuedKey = regexp.MustCompile(`^kz_(?:live|mint)_[0-9a-f]{64}$`)
 
 func KeyPrefix(key string) string {
 	if key == "" {

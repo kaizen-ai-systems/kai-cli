@@ -19,15 +19,12 @@ import (
 	"io"
 	"os"
 	"regexp"
-	"slices"
-	"strconv"
 	"strings"
 	"time"
-	"unicode/utf16"
-	"unicode/utf8"
 
 	"github.com/kaizen-ai-systems/kai-cli/internal/config"
 	"github.com/kaizen-ai-systems/kai-cli/internal/output"
+	"github.com/kaizen-ai-systems/kai-cli/internal/strictjson"
 	"github.com/kaizen-ai-systems/sdk-go/kaizen"
 )
 
@@ -37,6 +34,7 @@ const usage = `Usage: kai [global flags] <command> [arguments] [flags]
   schema export [--dialect postgres|mysql|mariadb] (--name NAME | --source-id ID [--name NAME]) (--db DSN | --db-env NAME | --db-stdin) [--tables LIST | --schemas LIST] [--dry-run]
   query "prompt" (--source ID | --tenant-token-env NAME)
   explain "sql" | --file FILE
+  ticket "question" --tenant ID [--schema FILE | --db-env NAME] [--tenant-col NAME] [--out FILE]
   meanings list | suggest | check | confirm | revoke
   tenant-policy get | set | delete
   mint-token SOURCE
@@ -54,6 +52,7 @@ var errVersion = errors.New("show version")
 type command struct {
 	ctx      context.Context
 	in       io.Reader
+	out      io.Writer // stdout. Only render and fail write to it
 	diag     output.RedactingWriter
 	flags    *flag.FlagSet
 	supplied map[string]bool
@@ -73,7 +72,7 @@ type command struct {
 // Run buffers the result until its exit status is known. Only validated API
 // responses can reach stdout on a nonzero exit, and only in JSON mode.
 func Run(ctx context.Context, args []string, in io.Reader, stdout, stderr io.Writer, version string) (code int) {
-	c := &command{ctx: ctx, in: in, diag: output.RedactingWriter{W: stderr}}
+	c := &command{ctx: ctx, in: in, out: stdout, diag: output.RedactingWriter{W: stderr}}
 	defer func() {
 		if err := c.diag.Flush(); err != nil && code == 0 {
 			code = 1
@@ -97,7 +96,11 @@ func Run(ctx context.Context, args []string, in io.Reader, stdout, stderr io.Wri
 	}
 	if errors.Is(err, flag.ErrHelp) {
 		var help strings.Builder
-		fmt.Fprintln(&help, usage)
+		if c.name == "ticket" {
+			fmt.Fprintln(&help, ticketHelp)
+		} else {
+			fmt.Fprintln(&help, usage)
+		}
 		f.SetOutput(&help)
 		f.PrintDefaults()
 		if c.json {
@@ -143,6 +146,8 @@ func (c *command) execute(args []string) (any, error) {
 		return c.query(args)
 	case "explain":
 		return c.explain(args)
+	case "ticket":
+		return c.ticket(args)
 	case "meanings list", "meanings suggest", "meanings check", "meanings confirm", "meanings revoke":
 		return c.meanings(args)
 	case "tenant-policy get", "tenant-policy set", "tenant-policy delete", "mint-token", "unanswered":
@@ -175,9 +180,17 @@ func (c *command) parseFlags(args []string) error {
 	return nil
 }
 
+// parse reads the arguments and, unless the run is local, connects.
+func (c *command) parse(args []string, n int) error {
+	if err := c.parseArgs(args, n); err != nil || c.schemaDryRun {
+		return err
+	}
+	return c.connect()
+}
+
 // FlagSet stops at the first positional. Resume after each positional so both
 // "query --source id prompt" and "query prompt --source id" work.
-func (c *command) parse(args []string, n int) error {
+func (c *command) parseArgs(args []string, n int) error {
 	for len(args) > 0 {
 		if err := c.parseFlags(args); err != nil {
 			return err
@@ -200,7 +213,7 @@ func (c *command) parse(args []string, n int) error {
 		if strings.TrimSpace(v) == "" {
 			return usageError("empty argument")
 		}
-		if c.name != "query" && c.name != "explain" && (v == "." || v == ".." || strings.ContainsAny(v, "/%?# \n\r\t")) {
+		if c.name != "query" && c.name != "explain" && c.name != "ticket" && (v == "." || v == ".." || strings.ContainsAny(v, "/%?# \n\r\t")) {
 			return usageError("invalid ID")
 		}
 	}
@@ -220,9 +233,12 @@ func (c *command) parse(args []string, n int) error {
 	if c.timeout <= 0 {
 		return usageError("--timeout must be positive")
 	}
-	if c.schemaDryRun {
-		return nil
-	}
+	return nil
+}
+
+// connect resolves the credential and the endpoint and creates the client. It
+// makes no request.
+func (c *command) connect() error {
 	cfg, err := config.Load()
 	if err != nil {
 		return err
@@ -244,7 +260,7 @@ func (c *command) parse(args []string, n int) error {
 	}
 	opts := kaizen.ClientConfig{APIKey: c.settings.APIKey, BaseURL: c.settings.BaseURL, Timeout: c.timeout}
 	c.client = kaizen.NewClient(&opts)
-	if c.name == "auth status" {
+	if c.name == "auth status" || c.name == "ticket" { // NewClient has filled in the default
 		c.settings.BaseURL = opts.BaseURL
 	}
 	return nil
@@ -252,6 +268,15 @@ func (c *command) parse(args []string, n int) error {
 
 func (c *command) fail(stdout io.Writer, err error) int {
 	fmt.Fprintln(&c.diag, "kai:", err)
+	var ticketErr *ticketError
+	if errors.As(err, &ticketErr) {
+		if c.json && ticketErr.body != nil {
+			if err := json.NewEncoder(stdout).Encode(ticketErr.body); err != nil {
+				fmt.Fprintln(&c.diag, err)
+			}
+		}
+		return ticketErr.exit
+	}
 	var usageErr usageError
 	if errors.As(err, &usageErr) || errors.Is(err, config.ErrBaseURL) || errors.Is(err, config.ErrDatabaseDSN) {
 		return 2
@@ -286,10 +311,25 @@ func (c *command) fail(stdout io.Writer, err error) int {
 
 var mintedToken = regexp.MustCompile(`^kzt_v1\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+$`)
 
+// rawControls are the control characters that encoding/json does not escape. In
+// JSON they are only in strings, where the escape has the same value.
+var rawControls = regexp.MustCompile(`[\x7f-\x{9f}]`)
+
 func (c *command) render(stdout io.Writer, result any) int {
 	code := 0
 	var text string
 	switch r := result.(type) {
+	case *ticketResult:
+		if code = r.exit; !c.json {
+			if code == 0 {
+				text = r.text
+			}
+			break
+		}
+		if r.body == nil { // no valid reply
+			return code
+		}
+		result = r.body
 	case string:
 		text = output.Terminal(r) + "\n"
 	case *kaizen.AkumaInteractiveQueryResponse:
@@ -321,11 +361,12 @@ func (c *command) render(stdout io.Writer, result any) int {
 		}
 		text = r.Token + "\n"
 	}
+	_, ticket := result.(*ticketResult)
 	if !c.json && code != 0 {
 		fmt.Fprint(&c.diag, text)
 		return code
 	}
-	if c.json || text == "" {
+	if c.json || text == "" && !ticket {
 		var data []byte
 		var err error
 		if c.json {
@@ -337,6 +378,9 @@ func (c *command) render(stdout io.Writer, result any) int {
 			return c.fail(stdout, err)
 		}
 		text = string(data) + "\n"
+		if c.name == "ticket" && terminalOutput(c) {
+			text = rawControls.ReplaceAllStringFunc(text, func(s string) string { return fmt.Sprintf(`\u%04x`, []rune(s)[0]) })
+		}
 	}
 	if _, err := io.WriteString(stdout, text); err != nil {
 		return c.fail(stdout, err)
@@ -345,8 +389,14 @@ func (c *command) render(stdout io.Writer, result any) int {
 }
 
 func (c *command) readLine() (string, error) {
+	line, _, err := c.readFullLine()
+	return line, err
+}
+
+// readFullLine also reports whether a newline ended the line. Consent needs one.
+func (c *command) readFullLine() (line string, complete bool, err error) {
 	if err := c.diag.Flush(); err != nil {
-		return "", err
+		return "", false, err
 	}
 	// A terminal read may remain blocked until process exit. Only the reader
 	// can outlive cancellation, never a config write or an HTTP operation.
@@ -361,12 +411,12 @@ func (c *command) readLine() (string, error) {
 	}()
 	select {
 	case <-c.ctx.Done():
-		return "", c.ctx.Err()
+		return "", false, c.ctx.Err()
 	case v := <-done:
 		if v.err != nil && !errors.Is(v.err, io.EOF) {
-			return "", v.err
+			return "", false, v.err
 		}
-		return strings.TrimSpace(v.line), nil
+		return strings.TrimSpace(v.line), v.err == nil, nil
 	}
 }
 
@@ -377,92 +427,10 @@ func readJSON(path string, dest any, nullable, forbidden []string) error {
 	}
 	dec := json.NewDecoder(bytes.NewReader(data))
 	dec.DisallowUnknownFields()
-	tokens := json.NewDecoder(bytes.NewReader(data))
-	if !validJSON(data) || !validValue(tokens, nil, nullable, forbidden) || dec.Decode(dest) != nil {
+	if !strictjson.Check(data, nullable, forbidden) || dec.Decode(dest) != nil {
 		return usageError("invalid JSON or unexpected fields in " + path)
 	}
 	return nil
-}
-
-// encoding/json silently replaces malformed input with U+FFFD. Check the
-// original escapes after json.Valid has verified their syntax and length.
-func validJSON(data []byte) bool {
-	if !utf8.Valid(data) || !json.Valid(data) {
-		return false
-	}
-	var high rune
-	for i := 0; i < len(data); i++ {
-		if data[i] != '\\' || data[i+1] != 'u' {
-			if high != 0 {
-				return false
-			}
-			if data[i] == '\\' {
-				i++ // skip escaped backslashes and other short escapes
-			}
-			continue
-		}
-		n, err := strconv.ParseUint(string(data[i+2:i+6]), 16, 16)
-		if err != nil {
-			return false
-		}
-		i += 5
-		if high != 0 {
-			if utf16.DecodeRune(high, rune(n)) == utf8.RuneError {
-				return false
-			}
-			high = 0
-		} else if utf16.IsSurrogate(rune(n)) {
-			high = rune(n)
-		}
-	}
-	return high == 0
-}
-
-// Check before struct decoding can merge duplicate fields or turn null into
-// a zero value. Only the explicitly nullable top-level fields may be null.
-func validValue(dec *json.Decoder, path, nullable, forbidden []string) bool {
-	tok, err := dec.Token()
-	if err != nil {
-		return false
-	}
-	switch tok {
-	case nil:
-		return len(path) == 1 && slices.Contains(nullable, path[0])
-	case json.Delim('{'):
-		seen := make(map[string]bool)
-		for dec.More() {
-			key, err := dec.Token()
-			name, ok := key.(string)
-			if err != nil || !ok {
-				return false
-			}
-			// Struct keys are case-insensitive in encoding/json. Dictionary
-			// codes are ordinary map keys and must remain case-sensitive.
-			id := name
-			if len(path) != 1 || !strings.EqualFold(path[0], "codeToMeaning") {
-				// SDK field names are ASCII. Reject Unicode aliases such as
-				// a long s that encoding/json folds to the same field.
-				if utf8.RuneCountInString(name) != len(name) {
-					return false
-				}
-				id = strings.ToLower(name)
-			}
-			if seen[id] || slices.Contains(forbidden, id) || !validValue(dec, append(path, name), nullable, nil) {
-				return false
-			}
-			seen[id] = true
-		}
-	case json.Delim('['):
-		for dec.More() {
-			if !validValue(dec, append(path, ""), nullable, nil) {
-				return false
-			}
-		}
-	default:
-		return true
-	}
-	_, err = dec.Token() // closing delimiter
-	return err == nil
 }
 
 var uuidPattern = regexp.MustCompile("(?i)^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$")

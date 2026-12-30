@@ -25,21 +25,62 @@ var openMySQL = func(cfg *mysql.Config) (*sql.DB, error) {
 }
 var sourceUUID = regexp.MustCompile(`(?i)^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$`)
 
-func (c *command) schemaExport(args []string) (any, error) {
-	req := &kaizen.AkumaSchemaRequest{Dialect: kaizen.DialectPostgres}
-	var dialect, dsn, env, tables, schemas string
-	var stdin bool
-	f := c.flags
-	f.StringVar(&dialect, "dialect", "postgres", "postgres or mysql (mariadb is accepted and sent as mysql)")
-	f.Func("db", "database DSN (prefer --db-env or --db-stdin)", func(value string) error {
+// dsnInput is where a database DSN comes from.
+type dsnInput struct {
+	dsn, env string
+	stdin    bool
+}
+
+func (c *command) dsnFlags() *dsnInput {
+	in := &dsnInput{}
+	c.flags.Func("db", "database DSN (prefer --db-env or --db-stdin)", func(value string) error {
 		if value != "" {
 			c.diag.Secrets = append(c.diag.Secrets, value)
 		}
-		dsn = value
+		in.dsn = value
 		return nil
 	})
-	f.StringVar(&env, "db-env", "", "environment variable holding the database DSN")
-	f.BoolVar(&stdin, "db-stdin", false, "read one database DSN from a pipe or redirected file")
+	c.flags.StringVar(&in.env, "db-env", "", "environment variable holding the database DSN")
+	c.flags.BoolVar(&in.stdin, "db-stdin", false, "read one database DSN from a pipe or redirected file")
+	return in
+}
+
+// readDSN takes exactly one input and registers the DSN as a secret.
+func (c *command) readDSN(in *dsnInput) (string, error) {
+	inputs := 0
+	for _, supplied := range []bool{c.has("db"), c.has("db-env"), in.stdin} {
+		if supplied {
+			inputs++
+		}
+	}
+	if inputs != 1 {
+		return "", usageError("choose exactly one of --db, --db-env, --db-stdin")
+	}
+	dsn := in.dsn
+	if in.stdin {
+		var err error
+		dsn, err = c.readSecretLine(usageError("refusing to read a DSN from a terminal. Pipe it to 'kai " + c.name + " --db-stdin' or redirect a file"))
+		if err != nil {
+			return "", err
+		}
+	} else if in.env != "" {
+		dsn = os.Getenv(in.env)
+	}
+	if strings.TrimSpace(dsn) == "" {
+		return "", usageError("DSN input is empty or unset")
+	}
+	if !c.has("db") {
+		c.diag.Secrets = append(c.diag.Secrets, dsn)
+	}
+	return dsn, nil
+}
+
+func (c *command) schemaExport(args []string) (any, error) {
+	req := &kaizen.AkumaSchemaRequest{Dialect: kaizen.DialectPostgres}
+	var dialect, tables, schemas string
+	f := c.flags
+	f.StringVar(&dialect, "dialect", "postgres", "postgres or mysql (mariadb is accepted and sent as mysql)")
+	input := c.dsnFlags()
 	f.StringVar(&req.Name, "name", "", "manual source name (required for a new source)")
 	f.StringVar(&req.SourceID, "source-id", "", "existing manual source UUID to update")
 	f.StringVar(&tables, "tables", "", "comma-separated tables (bare names use public, or the MySQL DSN's database)")
@@ -70,37 +111,18 @@ func (c *command) schemaExport(args []string) (any, error) {
 	}
 	var names []string
 	var wanted map[string]bool
-	var err error
 	if req.Dialect == kaizen.DialectPostgres {
 		if !c.has("tables") && !c.has("schemas") {
 			list = "public"
 		}
+		var err error
 		if names, wanted, err = schemaSelection(list, c.has("tables"), "public", postgresSystemSchemas); err != nil {
 			return nil, err
 		}
 	}
-	inputs := 0
-	for _, supplied := range []bool{c.has("db"), c.has("db-env"), stdin} {
-		if supplied {
-			inputs++
-		}
-	}
-	if inputs != 1 {
-		return nil, usageError("choose exactly one of --db, --db-env, --db-stdin")
-	}
-	if stdin {
-		dsn, err = c.readSecretLine("refusing to read a DSN from a terminal. Pipe it to 'kai schema export --db-stdin' or redirect a file")
-		if err != nil {
-			return nil, err
-		}
-	} else if env != "" {
-		dsn = os.Getenv(env)
-	}
-	if strings.TrimSpace(dsn) == "" {
-		return nil, usageError("DSN input is empty or unset")
-	}
-	if !c.has("db") {
-		c.diag.Secrets = append(c.diag.Secrets, dsn)
+	dsn, err := c.readDSN(input)
+	if err != nil {
+		return nil, err
 	}
 
 	if req.Dialect == kaizen.DialectMySQL {

@@ -1,8 +1,11 @@
 package introspect
 
 import (
+	"bytes"
+	"crypto/sha256"
+	"encoding/hex"
+	"encoding/json"
 	"errors"
-	"fmt"
 	"slices"
 	"strings"
 
@@ -17,15 +20,33 @@ type export struct {
 	tables  []kaizen.AkumaTable
 	index   map[string]int
 	columns int
+	folded  map[string]string // unwanted tables by lower-case name
+}
+
+// LimitError says that a schema is too large for one upload.
+type LimitError string
+
+func (e LimitError) Error() string { return string(e) }
+
+// left reports a table that wanted leaves out, and remembers its spelling.
+func (e *export) left(name string) bool {
+	if len(e.wanted) == 0 || e.wanted[name] {
+		return false
+	}
+	if e.folded == nil {
+		e.folded = make(map[string]string)
+	}
+	e.folded[strings.ToLower(name)] = name
+	return true
 }
 
 func (e *export) addTable(schema, table string) error {
 	name := schema + "." + table
-	if len(e.wanted) > 0 && !e.wanted[name] {
+	if e.left(name) {
 		return nil
 	}
 	if len(e.tables) >= 100 {
-		return errors.New("schema exceeds 100 tables. Narrow the export with --tables")
+		return LimitError("schema exceeds 100 tables. Narrow the export with --tables")
 	}
 	if e.index == nil {
 		e.index = make(map[string]int)
@@ -35,19 +56,33 @@ func (e *export) addTable(schema, table string) error {
 	return nil
 }
 
+// MissingTablesError names wanted tables that were not found. Spelling has the
+// catalog's name of each one that differs only in case.
+type MissingTablesError struct {
+	Names    []string
+	Spelling map[string]string
+}
+
+func (e *MissingTablesError) Error() string {
+	return "requested tables not found or not visible: " + strings.Join(e.Names, ", ")
+}
+
 // missing reports wanted tables that addTable never saw.
 func (e *export) missing() error {
-	var missing []string
+	missing := &MissingTablesError{Spelling: make(map[string]string)}
 	for name := range e.wanted {
 		if _, ok := e.index[name]; !ok {
-			missing = append(missing, name)
+			missing.Names = append(missing.Names, name)
+			if catalog := e.folded[strings.ToLower(name)]; catalog != "" {
+				missing.Spelling[name] = catalog
+			}
 		}
 	}
-	if len(missing) == 0 {
+	if len(missing.Names) == 0 {
 		return nil
 	}
-	slices.Sort(missing)
-	return fmt.Errorf("requested tables not found or not visible: %s", strings.Join(missing, ", "))
+	slices.Sort(missing.Names)
+	return missing
 }
 
 func (e *export) addColumn(schema, table string, col kaizen.AkumaColumn) error {
@@ -56,7 +91,7 @@ func (e *export) addColumn(schema, table string, col kaizen.AkumaColumn) error {
 		return nil
 	}
 	if e.columns++; e.columns > 2000 {
-		return errors.New("schema exceeds 2000 columns. Narrow the export with --tables")
+		return LimitError("schema exceeds 2000 columns. Narrow the export with --tables")
 	}
 	e.tables[i].Columns = append(e.tables[i].Columns, col)
 	return nil
@@ -76,10 +111,106 @@ func (e *export) addForeignKey(table string, fk kaizen.AkumaForeignKey) {
 	}
 }
 
+// Select applies the limits and the rules of an export to tables that were
+// read from a file.
+func Select(src []kaizen.AkumaTable, wanted map[string]bool) ([]kaizen.AkumaTable, error) {
+	out := &export{wanted: wanted}
+	seen := make(map[string]bool)
+	for _, t := range src {
+		schema, table, ok := strings.Cut(t.Name, ".")
+		if !ok || seen[t.Name] || len(t.Columns) == 0 {
+			return nil, errors.New("every table needs a schema-qualified name of its own and at least one column")
+		}
+		seen[t.Name] = true
+		if err := out.addTable(schema, table); err != nil {
+			return nil, err
+		}
+		for i, col := range t.Columns {
+			if col.Name == "" || slices.ContainsFunc(t.Columns[:i], func(c kaizen.AkumaColumn) bool { return c.Name == col.Name }) {
+				return nil, errors.New("every column needs a name of its own")
+			}
+			if err := out.addColumn(schema, table, col); err != nil {
+				return nil, err
+			}
+		}
+	}
+	if err := out.missing(); err != nil {
+		return nil, err
+	}
+	if len(out.tables) == 0 {
+		return nil, errors.New("the file has no tables")
+	}
+	for _, t := range src {
+		if len(t.PrimaryKey) > 0 {
+			out.setPrimaryKey(t.Name, t.PrimaryKey)
+		}
+		for _, fk := range t.ForeignKeys {
+			out.addForeignKey(t.Name, fk)
+		}
+	}
+	return out.tables, nil
+}
+
 // exported reports whether every name is an exported column. Column grants can
 // hide part of a key from information_schema.columns.
 func (e *export) exported(table int, names []string) bool {
 	return !slices.ContainsFunc(names, func(name string) bool {
 		return !slices.ContainsFunc(e.tables[table].Columns, func(col kaizen.AkumaColumn) bool { return col.Name == name })
 	})
+}
+
+// Fingerprint identifies a schema for a saved kai ticket setup. It depends on
+// the dialect and the tables only, never on a source ID, a name or an order
+// that the server does not keep.
+func Fingerprint(dialect kaizen.SQLDialect, tables []kaizen.AkumaTable) (string, error) {
+	encode := func(value any) ([]byte, error) {
+		var b bytes.Buffer
+		enc := json.NewEncoder(&b)
+		enc.SetEscapeHTML(false)
+		err := enc.Encode(value)
+		return b.Bytes(), err
+	}
+	type column struct {
+		Name     string `json:"name"`
+		Type     string `json:"type"`
+		Nullable bool   `json:"nullable"`
+	}
+	type table struct {
+		Name        string            `json:"name"`
+		Columns     []column          `json:"columns"`
+		PrimaryKey  []string          `json:"primaryKey"`
+		ForeignKeys []json.RawMessage `json:"foreignKeys"`
+	}
+	schema := struct {
+		Format  string  `json:"format"`
+		Dialect string  `json:"dialect"`
+		Tables  []table `json:"tables"`
+	}{Format: "kai-ticket-schema-v1", Dialect: string(dialect), Tables: []table{}}
+	for _, t := range tables {
+		entry := table{Name: t.Name, Columns: []column{}, PrimaryKey: append([]string{}, t.PrimaryKey...), ForeignKeys: []json.RawMessage{}}
+		for _, c := range t.Columns {
+			entry.Columns = append(entry.Columns, column{c.Name, c.Type, c.Nullable})
+		}
+		slices.SortFunc(entry.Columns, func(a, b column) int { return strings.Compare(a.Name, b.Name) })
+		for _, fk := range t.ForeignKeys {
+			data, err := encode(struct {
+				Columns    []string `json:"columns"`
+				RefTable   string   `json:"refTable"`
+				RefColumns []string `json:"refColumns"`
+			}{fk.Columns, fk.RefTable, fk.RefColumns})
+			if err != nil {
+				return "", err
+			}
+			entry.ForeignKeys = append(entry.ForeignKeys, data)
+		}
+		slices.SortFunc(entry.ForeignKeys, func(a, b json.RawMessage) int { return bytes.Compare(a, b) })
+		schema.Tables = append(schema.Tables, entry)
+	}
+	slices.SortFunc(schema.Tables, func(a, b table) int { return strings.Compare(a.Name, b.Name) })
+	data, err := encode(schema)
+	if err != nil {
+		return "", err
+	}
+	digest := sha256.Sum256(data)
+	return hex.EncodeToString(digest[:]), nil
 }

@@ -294,6 +294,219 @@ policy invalidates existing tokens.
 kai tenant-policy delete "$SOURCE"
 ```
 
+## Reports for one tenant: kai ticket
+
+`kai ticket` turns one question about one tenant into SQL that the Kaizen API
+has checked, and with a database into a CSV. It needs a schema, the name of the
+tenant column and one tenant ID. Nothing has to be registered first.
+
+- **Mode 1** (`--schema FILE`) reads a schema file, opens no database and writes
+  a `.sql` file. You run the SQL yourself, with a read-only role.
+- **Mode 2** (`--db-env NAME`) reads the catalog of your database, checks it,
+  runs the SQL there in a read-only transaction and writes a `.sql` and a `.csv`.
+
+Keep customer names and personal data out of the question, and use an opaque
+tenant ID such as `org_4f1c9e`. The question, the tenant ID and your table and
+column names go to Kaizen and its model provider.
+
+### Mode 1: from a schema dump
+
+The dump holds definitions only. No command below puts a password in an
+argument.
+
+```sh
+# PostgreSQL: three tables, definitions only
+pg_dump --schema-only --no-owner --no-privileges \
+  -h replica.internal -U readonly -d appdb \
+  -t public.users -t public.teams -t public.seats > schema.sql
+
+kai ticket --schema schema.sql --tenant-col org_id --tenant org_4f1c9e \
+  "active seats by team, monthly, 2026"
+```
+
+```sh
+# MySQL 8.0 or later: three tables, definitions only
+mysqldump --no-data --skip-triggers --skip-add-drop-table --no-tablespaces \
+  --skip-lock-tables --skip-column-statistics \
+  -h replica.internal -u readonly -p appdb users teams seats > schema.sql
+
+kai ticket --schema schema.sql --dialect mysql --database appdb --tenant-col org_id \
+  --tenant org_4f1c9e "active seats by team, monthly, 2026"
+```
+
+```sh
+# MariaDB 10.6 or later: three tables, definitions only
+mariadb-dump --no-data --skip-triggers --skip-add-drop-table --no-tablespaces \
+  --skip-lock-tables \
+  -h replica.internal -u readonly -p appdb users teams seats > schema.sql
+
+kai ticket --schema schema.sql --dialect mariadb --database appdb --tenant-col org_id \
+  --tenant org_4f1c9e "active seats by team, monthly, 2026"
+```
+
+`--schema` also reads the JSON of `kai ticket --dry-run` and of
+`kai schema export --dry-run`. Dump only the tables that the question needs. kai
+refuses a file with data or with a statement it does not know, and names the
+line but does not repeat it. It also refuses a dump that shows a foreign table as
+a partition or an inherited child of a table you upload. In a file written by
+hand, use the type names that `pg_dump` prints, such as `integer` and
+`character varying(64)`. Other spellings, such as `int`, are not recognized as
+those types.
+
+The API checks the SQL against the schema you uploaded, not against your
+database. In Mode 1 that holds only if these four things are true. The receipt
+repeats them, and `--json` has them as `assumptions`.
+
+- The uploaded schema matches the database you run the SQL on.
+- The tenant column is an exact type there: no case-insensitive or other
+  nondeterministic collation, and no domain. On MySQL and MariaDB: it has the
+  character set that was uploaded.
+- PostgreSQL: no table you listed as shared has an inherited child table or a
+  partition that holds rows not meant for every tenant.
+- PostgreSQL: no uploaded table has a foreign table as a partition or as an
+  inherited child.
+
+### Mode 2: run it on a database
+
+```sh
+kai ticket --db-env READONLY_REPLICA_URL --tables public.users,public.teams,public.seats \
+  --tenant-col org_id --tenant org_4f1c9e --out report.csv "active seats by team, monthly, 2026"
+```
+
+Use a read-only role. The DSN, the credentials and the rows stay on your
+machine. kai reads the facts behind the four assumptions from the catalog,
+before it uploads anything and again right before the SQL runs, and it refuses a
+database that does not meet them. These checks do not cover a table altered
+between the second check and the run, or a condition that the database evaluates
+on another tenant's row before the filter removes it, which can raise an error
+or take time. Mode 2 refuses a PostgreSQL table that has partitions, because the
+policy lists only the uploaded tables. Leave it out with `--tables`, or use
+Mode 1.
+
+A database server that is not local is always connected with TLS that verifies
+its certificate and host name. kai refuses a DSN that turns this off.
+`--db-ca-file FILE` names the certificate authority of a private server. Local
+means `localhost`, a loopback address or a Unix socket. For a local proxy or
+tunnel under another name, `--db-plaintext-host HOST` lets the DSN decide, with
+a warning. `--sql-timeout` limits the statement (default `30s`).
+
+`--rls-setting NAME` sets a PostgreSQL session setting to the tenant ID for the
+run, for tables whose row-level security policies read it. The receipt says
+whether row-level security is active for the role. The tenant filter in the SQL
+is what limits the rows.
+
+### What is sent, and when
+
+The first run is a setup run. It creates a source and a tenant policy, so it
+needs an owner key. kai shows the exact schema and policy and asks before it
+sends them. `--yes` answers for a script. `--dry-run` prints both as JSON on
+stdout and sends no request to the Kaizen API.
+
+```sh
+kai ticket --schema schema.sql --tenant-col org_id --dry-run > upload.json
+kai ticket --schema upload.json --tenant-col org_id --tenant org_4f1c9e --yes \
+  "active seats by team, monthly, 2026"
+```
+
+| Sent | When |
+| --- | --- |
+| Table and column names, types (on MySQL with `ENUM` and `SET` members), nullability, primary and foreign keys | Setup run, after consent |
+| Tenant column name and type, table lists, the name of the `--rls-setting` | Setup run, after consent |
+| Tenant ID, to mint a 10-minute token | Every question |
+| Question | Every question |
+| To the model provider, by the Kaizen API: the question, the tenant ID, the tenant column name, and the names and column types of the tables | Every question |
+
+Never sent: the DSN, database credentials, table rows, the dump file itself,
+comments, defaults and indexes. Each question uses one query of your daily
+quota.
+
+Every table needs the tenant column. List a table that every tenant may read in
+full in `--shared-tables`. To put the setup on an existing manual source, pass
+`--source-id`. That replaces the source's schema, and its tenant policy when it
+differs. kai never picks an existing source by its name.
+
+### Saved setup
+
+A completed setup is saved in `.kai-ticket.json` (mode 0600) in the current
+directory. It holds the source ID, the endpoint's origin, table and column names
+and digests. It holds no key, DSN, tenant ID or row. Keep it out of version
+control. Later runs need only the tenant and the question, and a key that can
+only mint tokens is enough:
+
+```sh
+kai ticket --tenant org_7a02bd "active seats by team, monthly, 2026"
+```
+
+kai trusts a setup file only on the machine where you built or verified it. For
+a file from a cloned repository, or after exit 7, run `kai ticket
+--verify-setup`. It compares the file with the live source and policy and asks
+before it trusts the file. With `--json`, `verified` says that the file matches,
+and `trusted` that this machine has recorded it for later runs. `--reset`
+replaces the setup, or removes it when given alone. It never deletes the remote
+source.
+
+#### What a fast run does not re-check
+
+A run on a trusted setup is a fast run. It mints a token and asks the question,
+and makes no other request.
+
+| Change since the setup was trusted | Detected by a fast run | What happens |
+| --- | --- | --- |
+| The policy was replaced, or deleted and written again | Yes | Exit 7, or exit 2 when the new policy does not accept the tenant ID's type |
+| The policy or the source was deleted | Yes | Exit 7 |
+| The policy is no longer in force | Yes | Exit 7 |
+| The key belongs to another account | Yes | Exit 7 |
+| **The schema stored for the source was replaced by another upload** | **No** | The API checks SQL against that other schema. The table lists are still those of the trusted policy. Mode 2 still reads the facts from your database. In Mode 1 they are still assumptions |
+| A reporting contract, a glossary entry or a confirmed meaning was added | No | It can change which answers come back or are withheld |
+| The source was renamed | No | Nothing depends on the name |
+| Mode 1: the database changed since the schema file was made | No | The receipt says so on every run |
+| The setup file was edited or replaced | Yes | Exit 7 |
+
+Run a setup again when your database schema changed, or when someone else may
+have uploaded a schema to the source.
+
+### Output files
+
+Without `--out`, the file name comes from the question and the tenant ID, and
+Mode 1 also prints the SQL on stdout. `--out FILE.sql` works in both modes,
+`--out FILE.csv` in Mode 2, and `--out -` prints the SQL only (Mode 1). The
+other file takes the same base name, with the extension in the same case. Files
+have mode 0600. An existing file needs `--force`. Do not run kai ticket --force
+while another kai ticket run uses the same --out.
+
+A file or a pipe gets the exact SQL. When the SQL has control characters,
+`--out -` prints nothing on a terminal and exits 1. Without `--out`, the terminal
+shows the SQL without them, and the file has the exact text.
+
+The CSV:
+
+- Columns are sorted by name.
+- Records end in LF. Quoting follows RFC 4180.
+- NULL is an empty field and the empty string is `""`. In a result with one
+  column both are `""`, and kai prints how many were NULL.
+- A result without rows gives an empty file without a header.
+- Binary values and text that is not valid UTF-8 are written as `\x` and hex.
+- A cell that starts like a spreadsheet formula gets a leading `'`. This lowers
+  the risk and does not remove it: a spreadsheet can lose the mark when the file
+  is saved and opened again. `--csv-raw` turns it off.
+
+The runner returns at most 1,000 rows. When the result has more rows than that,
+or may have, kai writes no CSV and exits 9. `--allow-truncated` writes the CSV
+and prints a warning. A result of exactly 1,000 rows that the row probe showed to
+be complete is written.
+
+With `--json`, stdout holds one JSON object with the SQL, the receipt, the file
+names, `rowCount`, `truncation` and `csvWritten`. It never holds rows.
+
+### Test the isolation
+
+`--test-isolation` sends one hostile question, which asks for the rows of every
+tenant, and reports what came back. It works alone or with a question and uses
+up to one more query of your daily quota. It is one example, not a proof. When
+the answer was withheld for another reason than the tenant scope, the receipt
+says that the run shows nothing about isolation. kai never runs or saves the SQL
+of this test, and prints it only when its scope receipt passed kai's checks.
+
 ## Unanswered questions and saved metrics
 
 ```sh
@@ -321,6 +534,11 @@ query results.
 | 2 | Usage error or invalid flags |
 | 3 | Clarification still needed or unmatched query |
 | 4 | Abstained, answer withheld |
+| 5 | `kai ticket`: no consent. No schema or policy was sent, or the saved setup was not trusted |
+| 6 | `kai ticket`: the source limit is reached, or the source cannot be used |
+| 7 | `kai ticket`: the saved setup cannot be used. Run `kai ticket --verify-setup` |
+| 8 | `kai ticket`: the verified SQL is saved, but the run on the database failed |
+| 9 | `kai ticket`: the verified SQL is saved, but the result has more than 1,000 rows, or may have, and no CSV was written |
 | 130 | Interrupted with SIGINT |
 
 ## License

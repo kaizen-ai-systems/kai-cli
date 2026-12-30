@@ -18,16 +18,23 @@ import (
 
 const filename = "config.json"
 
-func Load() (*Config, error) {
+func userDir() (string, error) {
 	dir := os.Getenv("XDG_CONFIG_HOME")
 	if dir == "" {
 		home, err := os.UserHomeDir()
 		if err != nil {
-			return nil, fmt.Errorf("find home directory: %w", err)
+			return "", fmt.Errorf("find home directory: %w", err)
 		}
 		dir = filepath.Join(home, ".config")
 	}
-	dir = filepath.Join(dir, "kai")
+	return filepath.Join(dir, "kai"), nil
+}
+
+func Load() (*Config, error) {
+	dir, err := userDir()
+	if err != nil {
+		return nil, err
+	}
 	root, err := openDir(dir)
 	if errors.Is(err, os.ErrNotExist) {
 		return &Config{path: filepath.Join(dir, filename), Profiles: make(map[string]Profile)}, nil
@@ -132,8 +139,34 @@ func read(root *os.Root) (*Config, error) {
 	return c, nil
 }
 
-// The lock inode must survive config replacement. Reload under the lock, as
-// another invocation may have saved profiles while this one waited for input.
+// lockFile takes the lock for a read, change and replace of name. Closing the
+// result releases it. The lock has an inode of its own, which must survive the
+// replacement of name.
+func lockFile(ctx context.Context, root *os.Root, name string) (*os.File, error) {
+	lock, err := openPrivate(root, name+".lock", os.O_CREATE|os.O_RDWR)
+	if err != nil {
+		return nil, err
+	}
+	for {
+		err := syscall.Flock(int(lock.Fd()), syscall.LOCK_EX|syscall.LOCK_NB)
+		if err == nil {
+			return lock, nil
+		}
+		if !errors.Is(err, syscall.EWOULDBLOCK) {
+			lock.Close()
+			return nil, fmt.Errorf("lock config: %w", err)
+		}
+		select {
+		case <-ctx.Done():
+			lock.Close()
+			return nil, ctx.Err()
+		case <-time.After(10 * time.Millisecond):
+		}
+	}
+}
+
+// Reload under the lock, as another invocation may have saved profiles while
+// this one waited for input.
 func (c *Config) update(ctx context.Context, name string, p *Profile) error {
 	dir := filepath.Dir(c.path)
 	if err := os.MkdirAll(dir, 0700); err != nil {
@@ -147,25 +180,11 @@ func (c *Config) update(ctx context.Context, name string, p *Profile) error {
 	if err := root.Chmod(".", 0700); err != nil {
 		return err
 	}
-	lock, err := openPrivate(root, filename+".lock", os.O_CREATE|os.O_RDWR)
+	lock, err := lockFile(ctx, root, filename)
 	if err != nil {
 		return err
 	}
 	defer lock.Close() // releases flock after rename and cleanup
-	for {
-		err := syscall.Flock(int(lock.Fd()), syscall.LOCK_EX|syscall.LOCK_NB)
-		if err == nil {
-			break
-		}
-		if !errors.Is(err, syscall.EWOULDBLOCK) {
-			return fmt.Errorf("lock config: %w", err)
-		}
-		select {
-		case <-ctx.Done():
-			return ctx.Err()
-		case <-time.After(10 * time.Millisecond):
-		}
-	}
 	fresh, err := read(root)
 	if err != nil {
 		return err
@@ -195,13 +214,22 @@ func (c *Config) update(ctx context.Context, name string, p *Profile) error {
 }
 
 func (c *Config) save(ctx context.Context, root *os.Root) error {
-	tmp := ".config-" + rand.Text()
+	data, err := json.Marshal(c)
+	if err != nil {
+		return err
+	}
+	return replace(ctx, root, filename, append(data, '\n'))
+}
+
+// replace writes a complete private file and renames it into place.
+func replace(ctx context.Context, root *os.Root, name string, data []byte) error {
+	tmp := ".kai-" + rand.Text()
 	f, err := createPrivate(root, tmp)
 	if err != nil {
 		return err
 	}
 	defer root.Remove(tmp)
-	if err = json.NewEncoder(f).Encode(c); err == nil {
+	if _, err = f.Write(data); err == nil {
 		err = f.Sync()
 	}
 	closeErr := f.Close()
@@ -219,7 +247,7 @@ func (c *Config) save(ctx context.Context, root *os.Root) error {
 	if err := ctx.Err(); err != nil {
 		return err
 	}
-	if err := root.Rename(tmp, filename); err != nil {
+	if err := root.Rename(tmp, name); err != nil {
 		return err
 	}
 	// Some filesystems support atomic rename but cannot sync directories.
