@@ -7,7 +7,9 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"log"
 	"net/http"
+	"net/http/httptest"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -16,6 +18,9 @@ import (
 	"syscall"
 	"testing"
 	"time"
+
+	"github.com/kaizen-ai-systems/kai-cli/internal/cli"
+	"github.com/kaizen-ai-systems/kai-cli/internal/transport"
 )
 
 func TestBuildVersion(t *testing.T) {
@@ -32,6 +37,10 @@ func TestBuildVersion(t *testing.T) {
 	}
 	if got := buildVersion("dev", nil); got != "dev" {
 		t.Errorf("missing build info: got %q", got)
+	}
+	// GoReleaser sets the version of a release build with -X main.Version.
+	if got := buildVersion("v0.29.0", nil); got != "v0.29.0" {
+		t.Errorf("release build: got %q", got)
 	}
 }
 
@@ -156,3 +165,40 @@ func TestRejectRedirect(t *testing.T) {
 		t.Fatalf("exit %v, output %q", err, out)
 	}
 }
+
+// kai login tells a redirect from a connection that failed.
+func TestRedirectError(t *testing.T) {
+	for _, status := range []int{301, 302, 304, 307, 308} {
+		_, err := transport.New(roundTrip(func(*http.Request) (*http.Response, error) {
+			return &http.Response{StatusCode: status, Body: http.NoBody}, nil
+		}), cli.Ledger).RoundTrip(httptest.NewRequest("GET", "https://api.example", nil))
+		if !errors.Is(err, cli.ErrRedirect) {
+			t.Errorf("%d: %v", status, err)
+		}
+	}
+}
+
+// net/http writes the bytes that a server sends before the request, or after the
+// answer, to the standard logger. They must not reach the terminal.
+func TestStandardLoggerIsSilent(t *testing.T) {
+	if os.Getenv("KAI_TEST_LOGGER") == "1" {
+		http.DefaultTransport = roundTrip(func(*http.Request) (*http.Response, error) {
+			log.Print("canary")
+			return nil, errors.New("no answer")
+		})
+		os.Args = []string{"kai", "sources", "list"}
+		main()
+		return
+	}
+	cmd := exec.CommandContext(t.Context(), os.Args[0], "-test.run=^TestStandardLoggerIsSilent$")
+	cmd.Env = append(os.Environ(), "KAI_TEST_LOGGER=1", "XDG_CONFIG_HOME="+t.TempDir(), "KAIZEN_PROFILE=", "KAIZEN_API_KEY=test", "KAIZEN_API_BASE_URL=https://api.example")
+	out, err := cmd.CombinedOutput()
+	var exit *exec.ExitError
+	if !errors.As(err, &exit) || exit.ExitCode() != 1 || !strings.Contains(string(out), "no answer") || strings.Contains(string(out), "canary") {
+		t.Fatalf("exit %v, output %q", err, out)
+	}
+}
+
+type roundTrip func(*http.Request) (*http.Response, error)
+
+func (fn roundTrip) RoundTrip(r *http.Request) (*http.Response, error) { return fn(r) }

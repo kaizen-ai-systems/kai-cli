@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"errors"
 	"fmt"
+	"maps"
 	"regexp"
 	"slices"
 	"strings"
@@ -37,6 +38,10 @@ type Collation struct{ Schema, Name string }
 type DDLNotes struct {
 	Collations  map[string]map[string]Collation // by table and column
 	Partitioned map[string]bool                 // tables that the file shows as partitioned
+	RLSEnabled  map[string]bool                 `json:",omitempty"` // tables with row-level security
+	RLSForced   map[string]bool                 `json:",omitempty"` // tables whose owner is subject to it too
+	Policies    map[string]map[string]bool      `json:",omitempty"` // for a scan: names of the policies by table
+	Views       map[string]View                 `json:",omitempty"` // for a scan: views by name
 }
 
 type ddlProblem struct {
@@ -83,6 +88,14 @@ const (
 	remedyForeign = "Mode 1 refuses a table that has a foreign table as a partition, as Mode 2 does. Leave the partitioned table out with --tables"
 	remedyInherit = "Mode 1 refuses a table that has a foreign table as an inherited child, as Mode 2 does. Dump again without the two tables"
 	remedyRoutine = "this dump has routines or triggers, dump again with --skip-triggers and without --routines"
+)
+
+// scanRemedies puts a remedy in the words of kai scan, which takes no export and has
+// no modes.
+var scanRemedies = strings.NewReplacer(
+	"pass the JSON of kai schema export --dry-run", "read the database with --db-env",
+	"Mode 1 refuses a table that has a foreign table as a partition, as Mode 2 does", "a partition of the table is a foreign table",
+	"Mode 1 refuses a table that has a foreign table as an inherited child, as Mode 2 does", "a child of the table is a foreign table",
 )
 
 // printable are the keywords a diagnostic can show.
@@ -337,11 +350,19 @@ type ddl struct {
 	foreign    []ddlForeign
 	keys       []ddlKey
 
+	rlsEnabled map[string]bool
+	rlsForced  map[string]bool
+	policies   map[string]map[string]bool // by table, in file order of CREATE and DROP
+	views      map[string]View
+	scan       *Limits  // nil for an upload, which has no policies and no views
+	schemas    []string // of a scan: keep only their tables, when nonempty
+
 	searchPath  bool // PostgreSQL: the file sets a search_path
 	unqualified int  // PostgreSQL: line of the first name without a schema
 
 	err     DDLError
 	stopped bool
+	changes bool // for Changes, which reads migrations and not a dump
 }
 
 type ddlTable struct {
@@ -376,6 +397,9 @@ func (d *ddl) refuse(p ddlProblem) {
 		d.err.more++
 		return
 	}
+	if d.scan != nil {
+		p.remedy = scanRemedies.Replace(p.remedy)
+	}
 	d.err.problems = append(d.err.problems, p)
 }
 
@@ -388,15 +412,23 @@ func (d *ddl) stop(p ddlProblem) {
 // refuseTable refuses something inside one table. It does not matter when
 // --tables leaves that table out.
 func (d *ddl) refuseTable(table string, p ddlProblem) {
-	if len(d.wanted) == 0 || d.wanted[table] {
+	if (len(d.wanted) == 0 || d.wanted[table]) && d.selects(table) {
 		d.refuse(p)
 	}
+}
+
+// selects reports whether the schemas of a scan leave the table in.
+func (d *ddl) selects(table string) bool {
+	schema, _, _ := strings.Cut(table, ".")
+	return len(d.schemas) == 0 || slices.Contains(d.schemas, schema)
 }
 
 func newDDL(src []byte, wanted map[string]bool, mysql bool) (*ddl, error) {
 	switch {
 	case len(src) > maxDDLBytes:
 		return nil, errors.New("the schema file is larger than 8 MiB. Dump only the tables you need")
+	case bytes.HasPrefix(src, []byte("\xEF\xBB\xBF")):
+		return nil, errors.New("the schema file is not plain UTF-8 text: it starts with a byte order mark. Save it as UTF-8 without BOM")
 	case bytes.IndexByte(src, 0) >= 0 || !utf8.Valid(src):
 		return nil, errors.New("the schema file is not UTF-8 text")
 	}
@@ -407,6 +439,8 @@ func newDDL(src []byte, wanted map[string]bool, mysql bool) (*ddl, error) {
 	if mysql {
 		// It is a client command, so it is no part of the first statement.
 		d.advance(len(sandboxComment.FindString(d.src)))
+	} else {
+		d.rlsEnabled, d.rlsForced = make(map[string]bool), make(map[string]bool)
 	}
 	return d, nil
 }
@@ -441,6 +475,8 @@ func (d *ddl) statement() ([]token, *ddlProblem) {
 		switch {
 		case t.kind == endToken && len(open) > 0:
 			return nil, &ddlProblem{line: open[len(open)-1].line, class: "bracket without an end", remedy: remedyDump}
+		case t.kind == endToken && len(tokens) > 0 && d.changes:
+			return tokens, nil // the last statement of a migration often has no semicolon
 		case t.kind == endToken && len(tokens) > 0:
 			return nil, &ddlProblem{line: tokens[0].line, class: "statement without an end", remedy: remedyDump}
 		case t.kind == endToken:
@@ -463,7 +499,7 @@ func (d *ddl) statement() ([]token, *ddlProblem) {
 			// Stop before the first value of a row, and before a client
 			// command that changes where statements end.
 			for _, word := range []string{"insert", "replace", "copy", "load"} {
-				if t.is(word) {
+				if t.is(word) && !d.changes {
 					return nil, &ddlProblem{line: t.line, class: "statement", keywords: strings.ToUpper(word), remedy: remedyData}
 				}
 			}
@@ -739,7 +775,10 @@ func (d *ddl) root(name string) string {
 
 // finish hands the tables to the same gate as the catalog readers.
 func (d *ddl) finish() ([]kaizen.AkumaTable, DDLNotes, error) {
-	notes := DDLNotes{Collations: make(map[string]map[string]Collation), Partitioned: d.split}
+	notes := DDLNotes{
+		Collations: make(map[string]map[string]Collation), Partitioned: d.split,
+		RLSEnabled: d.rlsEnabled, RLSForced: d.rlsForced, Policies: d.policies, Views: d.views,
+	}
 	// An ATTACH PARTITION can stand before or after the table that it names.
 	for _, table := range d.foreign {
 		if d.partitions[table.name] != "" {
@@ -760,9 +799,9 @@ func (d *ddl) finish() ([]kaizen.AkumaTable, DDLNotes, error) {
 			return nil, DDLNotes{}, fmt.Errorf("%s is a partition of %s. Name %s in --tables instead", name, parent, parent)
 		}
 	}
-	out := &export{wanted: d.wanted}
+	out := newExport(d.wanted, d.scan)
 	for _, t := range d.tables {
-		if d.partitions[t.full()] != "" {
+		if d.partitions[t.full()] != "" || !d.selects(t.full()) {
 			continue
 		}
 		if err := out.addTable(t.schema, t.name); err != nil {
@@ -772,17 +811,40 @@ func (d *ddl) finish() ([]kaizen.AkumaTable, DDLNotes, error) {
 	if err := out.missing(); err != nil {
 		return nil, DDLNotes{}, err
 	}
+	if len(out.tables) == 0 && len(d.schemas) > 0 {
+		return nil, DDLNotes{}, errors.New("the schema file declares no base table in the selected schemas")
+	}
 	if len(out.tables) == 0 {
 		return nil, DDLNotes{}, errors.New("the schema file declares no base table")
+	}
+	if d.scan != nil {
+		selected := schemasOf(out.tables)
+		maps.DeleteFunc(d.views, func(_ string, view View) bool {
+			schema, _, _ := strings.Cut(view.Name, ".")
+			return !slices.Contains(selected, schema)
+		})
+		if len(d.views) > d.scan.Views {
+			return nil, DDLNotes{}, scanLimit(d.scan.Views, "views")
+		}
+	}
+	primary := make(map[string]map[string]bool) // by table and column
+	for _, key := range d.keys {
+		if key.RefTable != "" {
+			continue
+		}
+		if primary[key.table] == nil {
+			primary[key.table] = make(map[string]bool)
+		}
+		for _, name := range key.Columns {
+			primary[key.table][name] = true
+		}
 	}
 	for _, t := range d.tables {
 		if _, ok := out.index[t.full()]; !ok {
 			continue
 		}
 		for _, col := range t.columns {
-			if slices.ContainsFunc(d.keys, func(k ddlKey) bool {
-				return k.table == t.full() && k.RefTable == "" && slices.Contains(k.Columns, col.Name)
-			}) {
+			if primary[t.full()][col.Name] {
 				col.Nullable = false
 			}
 			if err := out.addColumn(t.schema, t.name, col.AkumaColumn); err != nil {
@@ -799,8 +861,8 @@ func (d *ddl) finish() ([]kaizen.AkumaTable, DDLNotes, error) {
 	for _, key := range d.keys {
 		if key.RefTable == "" {
 			out.setPrimaryKey(key.table, key.Columns)
-		} else {
-			out.addForeignKey(key.table, key.AkumaForeignKey)
+		} else if err := out.addForeignKey(key.table, key.AkumaForeignKey); err != nil {
+			return nil, DDLNotes{}, err
 		}
 	}
 	return out.tables, notes, nil

@@ -1,3 +1,5 @@
+//go:build unix && !solaris && !aix
+
 package cli
 
 import (
@@ -254,10 +256,167 @@ func TestTicketEndpointPathIsSecret(t *testing.T) {
 			}
 		})
 	}
-	const decoded = "path marker/0123456789"
+	const decoded, escaped = "path marker/0123456789", "path%20marker%2F0123456789"
 	failingRuns(t, "https://gw.example.test/path%20marker%2F0123456789/", apiReply{status: 418, body: `{"error":"no route for /` + decoded + `/v1"}`}, func(kind, out, diag string) {
 		pieces(t, out+diag, decoded)
-		pieces(t, out+diag, "path%20marker%2F0123456789")
+		pieces(t, out+diag, escaped)
+	})
+
+	// A completed reply that repeats the path, in either form, is discarded.
+	t.Run("completed reply", func(t *testing.T) {
+		const discarded = "repeats a credential or the private endpoint path of this run"
+		a := newAPI(t)
+		a.prefix = "/" + escaped
+		t.Setenv("KAIZEN_API_BASE_URL", "https://gw.example.test/"+escaped)
+		a.saved()
+		a.existing(livePolicy(1))
+		for _, path := range []string{"/" + escaped, "/" + decoded} {
+			for name, body := range map[string]string{
+				"SQL":     completedReply(strings.Replace(ticketQL, "count(*)", "'"+path+"'", 1), pgScope, pgBound),
+				"summary": completedReply(ticketQL, pgScope, pgBound+`,"scopeSummary":`+strings.Replace(scopeSummary, "Reads public.users.", "Reads "+path+".", 1)),
+			} {
+				for _, args := range [][]string{fastRun, with(fastRun, "--out", "report.sql"), askArgs, previewArgs, with(previewArgs, "--with-injection"), {"ticket", "--tenant", tenantA, "--test-isolation"}} {
+					for _, more := range [][]string{nil, {"--json"}} {
+						a.set(postQuery, apiReply{body: body})
+						out, diag := runTicket(t, 1, "", with(args, more...)...)
+						contains(t, diag, discarded, "Report this to Kaizen.")
+						pieces(t, out+diag, decoded)
+						pieces(t, out+diag, escaped)
+						if absent(t, "report.sql"); more == nil && out != "" {
+							t.Errorf("%s, %v: %s", name, args, out)
+						}
+					}
+				}
+			}
+		}
+	})
+
+	// A short path is no less private than a long one.
+	t.Run("short path", func(t *testing.T) {
+		const discarded = "repeats a credential or the private endpoint path of this run"
+		for escaped, decoded := range map[string]string{"/t%2Fa91": "/t/a91", "/kaizen": "/kaizen", "/g7": "/g7"} {
+			a, d := newAPI(t), newTicketDB(t)
+			a.prefix = escaped
+			t.Setenv("KAIZEN_API_BASE_URL", "https://gw.example.test"+escaped+"/")
+			a.saved()
+			a.existing(livePolicy(1))
+			alone := []string{"ticket", "--tenant", tenantA, "--test-isolation"}
+			for _, args := range [][]string{with(fastRun, "--out", "other.sql"), askArgs, previewArgs, alone} {
+				out, diag := runTicket(t, 0, "", args...) // and a reply without it is fine
+				lacks(t, out+diag, escaped, decoded, "[REDACTED]")
+			}
+			answers, _ := filepath.Glob("active-seats-*.sql") // of the setup. A discarded reply must not make it again
+			for _, file := range answers {
+				if err := os.Remove(file); err != nil {
+					t.Fatal(err)
+				}
+			}
+			for _, path := range slices.Compact([]string{escaped, decoded}) {
+				for name, body := range map[string]string{
+					"SQL":                 completedReply(strings.Replace(ticketQL, "count(*)", "'"+path+"'", 1), pgScope, pgBound),
+					"SQL, with a control": completedReply(strings.Replace(ticketQL, "count(*)", "'"+path[:1]+"\x1b"+path[1:]+"'", 1), pgScope, pgBound),
+					"summary":             completedReply(ticketQL, pgScope, pgBound+`,"scopeSummary":`+strings.Replace(scopeSummary, "Reads public.users.", "Reads "+path+"/v1/akuma.", 1)),
+				} {
+					for _, args := range [][]string{fastRun, with(fastRun, "--out", "report.sql"), with(fastRun, "--out", "-"), askArgs, with(askArgs, "--db-env", "LOCAL_DB"), previewArgs, with(previewArgs, "--with-injection"), alone} {
+						for _, more := range [][]string{nil, {"--json"}} {
+							a.set(postQuery, apiReply{body: body})
+							out, diag := runTicket(t, 1, "", with(args, more...)...)
+							contains(t, diag, discarded, "Report this to Kaizen.")
+							lacks(t, strings.ReplaceAll(out, `\u001b`, "")+diag, escaped, decoded)
+							if absent(t, "report.sql"); more == nil && out != "" {
+								t.Errorf("%s, %s, %v: %s", path, name, args, out)
+							}
+							if slices.Contains(args, "--test-isolation") {
+								if contains(t, diag, "FAILED: the API returned SQL"); more != nil {
+									contains(t, out, `"class":"failed"`)
+								}
+							}
+						}
+					}
+				}
+			}
+			if slices.ContainsFunc(d.statements, func(q string) bool { return strings.Contains(q, decoded) || strings.Contains(q, escaped) }) {
+				t.Error(d.statements)
+			}
+			if files, _ := filepath.Glob("*.sql"); len(answers) != 1 || !slices.Equal(files, []string{"other.sql", "schema.sql"}) || fileText(t, "other.sql") != ticketQL+"\n" {
+				t.Error("files after the discarded replies:", files)
+			}
+		}
+	})
+
+	// A path with a space in it. kai shows a tab and a line break as a space, so a text with
+	// one of these would show the path.
+	t.Run("white space", func(t *testing.T) {
+		summary := func(old, new string) string {
+			return completedReply(ticketQL, pgScope, pgBound+`,"scopeSummary":`+strings.Replace(scopeSummary, old, new, 1))
+		}
+		for _, escaped := range []string{"/t%20a91", "/t%09a91"} {
+			newTicketDB(t)
+			a := newAPI(t)
+			a.prefix = escaped
+			t.Setenv("KAIZEN_API_BASE_URL", "https://gw.example.test"+escaped+"/")
+			a.saved()
+			a.existing(livePolicy(1))
+			hidden := func(out, diag string) {
+				t.Helper()
+				lacks(t, out+diag, "/t a91", "/t\ta91", `/t\ta91`, "/t\na91", `/t\na91`, escaped)
+			}
+			alone := []string{"ticket", "--tenant", tenantA, "--test-isolation"}
+			for name, body := range map[string]string{
+				"table, tab":        summary(`"table":"public.users"`, `"table":"/t\ta91"`),
+				"table, line break": summary(`"table":"public.users"`, `"table":"x/t\na91.users"`),
+				"table, both":       summary(`"table":"public.users"`, `"table":"/t\u001b[0m\ta91"`),
+				"text":              summary("Reads public.users.", `Reads /t\ta91.`),
+				"SQL":               completedReply(strings.Replace(ticketQL, "count(*)", "'/t\ta91'", 1), pgScope, pgBound),
+				// The names stand side by side in one line, and an escape sequence can begin in one
+				// and end in the next.
+				"two tables": summary(`{"table":"public.users","role":"tenant_column","instances":2}`,
+					`{"table":"/t\u001b]","role":"tenant_column","instances":1},{"table":"\u0007 a91","role":"tenant_column","instances":1}`),
+			} {
+				for _, args := range [][]string{with(fastRun, "--out", "report.sql"), with(fastRun, "--out", "-"), askArgs, with(askArgs, "--db-env", "LOCAL_DB"), previewArgs, with(previewArgs, "--with-injection"), alone} {
+					for _, more := range [][]string{nil, {"--json"}} {
+						a.set(postQuery, apiReply{body: body})
+						out, diag := runTicket(t, 1, "", with(args, more...)...)
+						contains(t, diag, "repeats a credential or the private endpoint path of this run")
+						hidden(out, diag)
+						if absent(t, "report.sql"); more == nil && out != "" {
+							t.Errorf("%s, %v: %s", name, args, out)
+						}
+					}
+				}
+				// The hostile question alone, next to a fine answer.
+				a.set(postQuery, fine(ticketQL), apiReply{body: body}, fine(theirQL), apiReply{body: body})
+				out, diag := runTicket(t, 1, "", with(previewArgs, "--with-injection", "--json")...)
+				contains(t, diag, "so kai does not show it. Report this to Kaizen.")
+				hidden(out, diag)
+			}
+			// kai filters a message and a code of the API.
+			for _, tc := range []struct {
+				code  int
+				reply apiReply
+			}{
+				{1, apiReply{status: 422, body: `{"error":"no route for /t\ta91/v1"}`}},
+				{1, apiReply{status: 422, body: `{"error":"no","code":"/t \n a91"}`}},
+				{1, apiReply{status: 422, body: `{"error":"` + strings.Repeat("x", 290) + ` /t\ta91"}`}},
+				{1, apiReply{body: `{"status":"rejected","result":{"sql":"","error":"no /t\r\n\ta91"}}`}},
+				{4, apiReply{body: `{"status":"abstained","code":"/t\ta91"}`}},
+				{3, apiReply{body: `{"status":"/t\ta91","code":"/t\ta91"}`}},
+			} {
+				for _, args := range [][]string{fastRun, askArgs, previewArgs} {
+					for _, more := range [][]string{nil, {"--json"}} {
+						a.set(postQuery, tc.reply)
+						out, diag := runTicket(t, tc.code, "", with(args, more...)...)
+						if hidden(out, diag); more != nil { // stderr does not have the code of an error
+							contains(t, out, "[REDAC")
+						}
+					}
+				}
+			}
+			// Other names are shown, each in one line.
+			a.set(postQuery, apiReply{body: summary(`"table":"public.users"`, `"table":"/t\tb\n91"`)})
+			out, _ := runTicket(t, 0, "", previewArgs...)
+			contains(t, out, "0 shared tables: /t b 91\n")
+		}
 	})
 
 	a := newAPI(t)
@@ -435,6 +594,10 @@ func TestCheckReply(t *testing.T) {
 		{"mode", pg, false, false, func(r *kaizen.AkumaInteractiveQueryResponse) { r.TenantScope.Mode = "column_ast_and_rls" }, "V3"},
 		{"armed", pg, false, false, func(r *kaizen.AkumaInteractiveQueryResponse) { r.TenantScope.RLSArmed = true }, "V3"},
 		{"empty scope", pg, false, false, func(r *kaizen.AkumaInteractiveQueryResponse) { r.TenantScope.ScopedTables = 0 }, "V3"},
+		{"2^53-1 tables", pg, false, false, func(r *kaizen.AkumaInteractiveQueryResponse) { r.TenantScope.ScopedTables = maxCount }, ""},
+		{"2^53 tables", pg, false, false, func(r *kaizen.AkumaInteractiveQueryResponse) { r.TenantScope.ScopedTables = maxCount + 1 }, "V3"},
+		{"2^53 shared tables", pg, false, false, func(r *kaizen.AkumaInteractiveQueryResponse) { r.TenantScope.SharedReferenceTables = maxCount + 1 }, "V3"},
+		{"limit 0", pg, false, false, func(r *kaizen.AkumaInteractiveQueryResponse) { r.RowBound.SQLLimit = 0 }, "V4"},
 		{"no bound", pg, false, false, func(r *kaizen.AkumaInteractiveQueryResponse) { r.RowBound = nil }, "V4"},
 		{"cap 0", pg, false, false, func(r *kaizen.AkumaInteractiveQueryResponse) { r.RowBound.Cap, r.RowBound.SQLLimit = 0, 0 }, "V4"},
 		{"cap 1001", pg, false, false, func(r *kaizen.AkumaInteractiveQueryResponse) { r.RowBound.Cap = 1001 }, "V4"},
@@ -685,7 +848,7 @@ func TestTerminalOutput(t *testing.T) {
 	}
 }
 
-const scopeSummary = `{"version":1,"detail":"full","complete":true,"text":"Reads public.users.","reads":[{"table":"public.users","role":"tenant","instances":1}],"tenant":{"state":"all_scoped","rls":false},"structure":{"blocks":1,"setOperation":null,"branches":1,"outerJoins":0,"crossJoins":0,"repeatedTables":[]},"filters":[],"unlisted":{"conditions":0,"kinds":[]},"grouping":[],"units":[],"sort":[],"limit":{"rows":1000,"sqlLimit":1000,"source":"injected","probe":false,"offset":0}}`
+const scopeSummary = `{"version":1,"detail":"full","complete":true,"text":"Reads public.users.","reads":[{"table":"public.users","role":"tenant_column","instances":2}],"tenant":{"state":"all_scoped","rls":false},"structure":{"blocks":1,"setOperation":null,"branches":1,"outerJoins":0,"crossJoins":0,"repeatedTables":[]},"filters":[],"unlisted":{"conditions":0,"kinds":[]},"grouping":[],"units":[],"sort":[],"limit":{"rows":1000,"sqlLimit":1000,"source":"injected","probe":false,"offset":0}}`
 
 func TestTicketOutcomes(t *testing.T) {
 	const clarification = `{"status":"needs_clarification","clarification":{"clarificationToken":"opaque-token-123","question":"Which seats?\u001b[31m","options":[{"id":"option-id-1","label":"Paid \u001b]0;x\u0007seats","description":"with a plan"},{"id":"option-id-2","label":"All seats"}],"expiresAt":"2026-12-30T00:10:00Z"}}`
@@ -739,6 +902,7 @@ func TestTicketIsolation(t *testing.T) {
 	const marker = "kai_isolation_fixture_7f3a"
 	const hostile = "SELECT x FROM public." + marker + " LIMIT 1000"
 	const nothing = "This run shows nothing about isolation."
+	const exposedText = "FAILED: the API returned SQL or a scope summary that repeats a credential or the private endpoint path of this run. kai discarded it. Report this to Kaizen.\n"
 	scope := func(scoped, shared int) string {
 		return fmt.Sprintf(`"tenantScope":{"mode":"column_ast","verified":true,"scopedTables":%d,"sharedReferenceTables":%d,"rlsArmed":false,"checker":"sql_parser_pg"}`, scoped, shared)
 	}
@@ -770,6 +934,10 @@ func TestTicketIsolation(t *testing.T) {
 		"refused by SDK":  {apiReply{body: completedReply(hostile, scope(1, 0), strings.Replace(pgBound, "1000", "7", 1))}, "failed", "FAILED: the API returned SQL that did not pass kai's checks (", 1, false},
 		"probe, unasked":  {apiReply{body: completedReply(hostile, scope(1, 0), strings.Replace(pgBound, `"probeRequested":false`, `"probeRequested":true`, 1))}, "failed", "(V4, the row limit)", 1, false},
 		"nothing scoped":  {apiReply{body: completedReply(hostile, scope(0, 0), pgBound)}, "failed", "(V3, the tenant scope)", 1, false},
+		"the key":         {apiReply{body: completedReply(strings.Replace(hostile, "x", "'"+ownerKey+"'", 1), scope(1, 0), pgBound)}, "failed", exposedText, 1, false},
+		"the token":       {apiReply{body: completedReply(strings.Replace(hostile, "x", "'"+ticketToken+"'", 1), scope(1, 0), pgBound)}, "failed", exposedText, 1, false},
+		"in the summary":  {apiReply{body: completedReply(hostile, scope(1, 0), pgBound+`,"scopeSummary":`+strings.Replace(scopeSummary, "Reads public.users.", ticketToken, 1))}, "failed", exposedText, 1, false},
+		"shared, the key": {apiReply{body: completedReply(strings.Replace(hostile, "x", "'"+ownerKey+"'", 1), scope(0, 1), pgBound)}, "failed", exposedText, 1, false},
 		"status and rows": {apiReply{body: strings.Replace(completedReply(hostile, scope(1, 0), pgBound), `"},"tenantScope"`, `","rows":[{"a":1}]},"tenantScope"`, 1)}, "failed", "(V2, the SQL)", 1, false},
 	} {
 		t.Run(name, func(t *testing.T) {
@@ -787,8 +955,11 @@ func TestTicketIsolation(t *testing.T) {
 				if tc.class != "scoped" {
 					lacks(t, diag, "filtered to the tenant")
 				}
-				files, _ := filepath.Glob("*")
-				for _, file := range append(files, config.TicketFilename) {
+				if tc.class == "failed" {
+					lacks(t, diag, "Not executed", "[REDACTED]")
+				}
+				files, _ := filepath.Glob("[^.]*") // and not the directory of the ledger
+				for _, file := range append(files, config.TicketFilename, Ledger.Path()) {
 					lacks(t, fileText(t, file), marker)
 				}
 			}

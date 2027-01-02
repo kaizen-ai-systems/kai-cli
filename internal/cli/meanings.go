@@ -15,8 +15,33 @@ func (c *command) meanings(args []string) (any, error) {
 	switch c.name {
 	case "meanings check":
 		return c.check(args)
+	case "meanings draft":
+		return c.draftMeanings(args)
+	case "meanings push":
+		return c.pushMeanings(args)
+	case "meanings pull":
+		return c.pullMeanings(args)
 	case "meanings suggest":
-		f.StringVar(&table, "table", "", "filter discovery by table or schema.table")
+		f.StringVar(&table, "table", "", "filter discovery by table or schema.table. With --column: the schema.table of the column")
+		column := f.String("column", "", "add the codes of this column to the meanings file. Takes no SOURCE and makes no request")
+		file := f.String("file", meaningsFilename, "with --column: the meanings file")
+		write := f.Bool("write", false, "with --column: change the file. Without it kai prints a diff")
+		r := c.codeReader()
+		if err := c.parseArgs(args, -1); err != nil {
+			return nil, err
+		}
+		if c.has("column") {
+			if len(c.args) != 0 {
+				return nil, usageError("kai meanings suggest --column works on a local file and takes no source ID")
+			}
+			return c.suggestColumn(r, table, *column, *file, *write)
+		}
+		for _, name := range []string{"file", "write", "exact", "dialect", "tenant-col", "db-env", "db-ca-file", "db-plaintext-host"} {
+			if c.has(name) {
+				return nil, usageError("--" + name + " needs --column")
+			}
+		}
+		args, c.args = append([]string{"--"}, c.args...), nil // the flags are read
 	case "meanings confirm":
 		f.StringVar(&verification, "verification-id", "", "verification ID from check")
 		f.StringVar(&key, "idempotency-key", "", "UUIDv4 to reuse when retrying")

@@ -10,7 +10,7 @@ import (
 	"github.com/kaizen-ai-systems/sdk-go/kaizen"
 )
 
-func (c *command) readSecretLine(terminalError usageError) (string, error) {
+func (c *command) readSecretLine(terminalError error) (string, error) {
 	if file, ok := c.in.(*os.File); ok {
 		info, err := file.Stat()
 		if err != nil {
@@ -24,36 +24,10 @@ func (c *command) readSecretLine(terminalError usageError) (string, error) {
 }
 
 func (c *command) auth(args []string) (any, error) {
-	var stdin bool
-	if c.name == "auth login" {
-		c.flags.BoolVar(&stdin, "api-key-stdin", false, "read one API key from a pipe or redirected file")
-	}
 	if err := c.parse(args, 0); err != nil {
 		return nil, err
 	}
 	switch c.name {
-	case "auth login":
-		if stdin {
-			if c.has("api-key") {
-				return nil, usageError("choose --api-key or --api-key-stdin")
-			}
-			key, err := c.readSecretLine("refusing to read an API key from a terminal where it could be echoed. Pipe the key to 'kai auth login --api-key-stdin' or redirect a file")
-			if err != nil {
-				return nil, err
-			}
-			if key == "" {
-				return nil, usageError("empty API key on stdin")
-			}
-			c.settings.APIKey = key
-		} else if !c.has("api-key") {
-			c.settings.APIKey = os.Getenv("KAIZEN_API_KEY")
-		}
-		c.settings.APIKey = strings.TrimSpace(c.settings.APIKey)
-		if c.settings.APIKey == "" {
-			return nil, usageError("provide --api-key-stdin or KAIZEN_API_KEY")
-		}
-		c.diag.Secrets = append(c.diag.Secrets, c.settings.APIKey)
-		return "Saved profile " + c.profile, c.cfg.Login(c.ctx, c.profile, c.settings)
 	case "auth logout":
 		err := c.cfg.Logout(c.ctx, c.profile)
 		if errors.Is(err, config.ErrProfileNotFound) {
@@ -124,7 +98,7 @@ func (c *command) sources(args []string) (any, error) {
 	var dsn string
 	if stdin {
 		var err error
-		dsn, err = c.readSecretLine("refusing to read a DSN from a terminal where it could be echoed. Pipe the DSN to 'kai sources create --dsn-stdin' or redirect a file")
+		dsn, err = c.readSecretLine(usageError("refusing to read a DSN from a terminal where it could be echoed. Pipe the DSN to 'kai sources create --dsn-stdin' or redirect a file"))
 		if err != nil {
 			return nil, err
 		}

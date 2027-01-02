@@ -1,0 +1,23 @@
+{
+  "plain": "two words",
+  "plain colon": "http://example.test:8080/a?b=c#d",
+  "trailing": "text",
+  "single": "it's # not: a comment",
+  "double": "a \"quote\" and a \\ and # and: no",
+  "empty": "",
+  "accents": "café 😀 ß",
+  "quoted key": 1,
+  "single key": -12,
+  "number": 0,
+  "big": 999999999999999999,
+  "dash-word": "a - b",
+  "dots": "a.b.c",
+  "version text": "1.2.3-rc1",
+  "negative word": "not-a-number",
+  "equals": "a = 'b'",
+  "parens": "(a) [b] {c}",
+  "percent": "50% of a",
+  "star": "a * b & c | d > e ! f",
+  "tilde": "~a",
+  "underscore": "_1a"
+}

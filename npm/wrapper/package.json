@@ -1,0 +1,18 @@
+{
+  "name": "@kaizen-ai-systems/kai",
+  "version": "0.30.0",
+  "description": "Kai CLI: scan a schema for tenant isolation gaps",
+  "license": "MIT",
+  "repository": { "type": "git", "url": "git+https://github.com/kaizen-ai-systems/kai-cli.git" },
+  "bin": { "kai": "bin/kai.js" },
+  "files": ["bin/kai.js"],
+  "engines": { "node": ">=18" },
+  "optionalDependencies": {
+    "@kaizen-ai-systems/kai-darwin-arm64": "0.30.0",
+    "@kaizen-ai-systems/kai-darwin-x64": "0.30.0",
+    "@kaizen-ai-systems/kai-linux-arm64": "0.30.0",
+    "@kaizen-ai-systems/kai-linux-x64": "0.30.0",
+    "@kaizen-ai-systems/kai-win32-arm64": "0.30.0",
+    "@kaizen-ai-systems/kai-win32-x64": "0.30.0"
+  }
+}

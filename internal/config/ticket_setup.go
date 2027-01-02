@@ -33,6 +33,10 @@ type TicketSetup struct {
 	RLSSetting        string   `json:"rlsSetting,omitempty"`
 	SchemaFingerprint string   `json:"schemaFingerprint"`
 	PolicyRevision    int64    `json:"policyRevision"`
+
+	// ColumnFacts is what the server answered to the last upload of kai that had
+	// column facts: stored or not_stored. It is absent after an upload without them.
+	ColumnFacts string `json:"columnFacts,omitempty"`
 }
 
 // TicketFile is a setup together with the bytes that the trust record names.
@@ -41,10 +45,14 @@ type TicketFile struct {
 	data []byte
 }
 
+// ErrTicketNotSynced reports a setup that is in its file but may not survive a
+// crash.
+var ErrTicketNotSynced = errors.New("the setup file was replaced, but its directory could not be synced")
+
 const maxTicketFile = 64 << 10
 
 var (
-	ticketMembers    = strings.Fields("version apiOrigin apiPathSha256 sourceId dialect tenantCol tenantType tables sharedTables rlsSetting schemaFingerprint policyRevision")
+	ticketMembers    = strings.Fields("version apiOrigin apiPathSha256 sourceId dialect tenantCol tenantType tables sharedTables rlsSetting schemaFingerprint policyRevision columnFacts")
 	secretLikeMember = regexp.MustCompile(`(?i)pass|pwd|secret|token|dsn|key|credential|connection|rows`)
 
 	ticketUUID       = regexp.MustCompile(`(?i)^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$`)
@@ -70,7 +78,7 @@ func ValidTicketSetting(name string) bool { return ticketSetting.MatchString(nam
 // saves, and the escaped path, which can hold a secret.
 func TicketEndpoint(base string) (origin, path string, err error) {
 	u, err := url.Parse(base)
-	if err != nil || !validBaseURL(base) {
+	if err != nil || !ValidBaseURL(base) {
 		return "", "", ErrBaseURL
 	}
 	return u.Scheme + "://" + strings.ToLower(u.Host), strings.TrimRight(u.EscapedPath(), "/"), nil
@@ -131,6 +139,7 @@ func parseTicketSetup(data []byte) (*TicketFile, error) {
 		{"rlsSetting", members["rlsSetting"] == nil || f.Dialect == "postgres" && ValidTicketSetting(f.RLSSetting)},
 		{"schemaFingerprint", ticketDigest.MatchString(f.SchemaFingerprint)},
 		{"policyRevision", f.PolicyRevision >= 1},
+		{"columnFacts", members["columnFacts"] == nil || f.ColumnFacts == "stored" || f.ColumnFacts == "not_stored"},
 	} {
 		if !rule.ok {
 			return nil, errors.New("the member " + rule.member + " is missing or not valid")

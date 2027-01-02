@@ -15,12 +15,13 @@ import (
 // escape, a duplicate member or a null. Only the nullable top-level members may
 // be null, and no top-level member may be forbidden.
 func Check(data []byte, nullable, forbidden []string) bool {
-	return valid(data) && members(json.NewDecoder(bytes.NewReader(data)), nil, nullable, forbidden)
+	return Valid(data) && members(json.NewDecoder(bytes.NewReader(data)), nil, nullable, forbidden)
 }
 
+// Valid reports whether data is one JSON value that decodes to what it says.
 // encoding/json silently replaces malformed input with U+FFFD. Check the
 // original escapes after json.Valid has verified their syntax and length.
-func valid(data []byte) bool {
+func Valid(data []byte) bool {
 	if !utf8.Valid(data) || !json.Valid(data) {
 		return false
 	}
@@ -50,6 +51,46 @@ func valid(data []byte) bool {
 		}
 	}
 	return high == 0
+}
+
+// Unique reports whether data is Valid and no object in it, at any depth, has two
+// members of one name after decoding.
+func Unique(data []byte) bool {
+	if !Valid(data) {
+		return false
+	}
+	dec := json.NewDecoder(bytes.NewReader(data))
+	dec.UseNumber() // a number out of the range of a float is no error
+	var value func() bool
+	value = func() bool {
+		tok, err := dec.Token()
+		if err != nil {
+			return false
+		}
+		switch tok {
+		case json.Delim('{'):
+			seen := make(map[string]bool)
+			for dec.More() {
+				key, err := dec.Token()
+				name, ok := key.(string)
+				if err != nil || !ok || seen[name] || !value() {
+					return false
+				}
+				seen[name] = true
+			}
+		case json.Delim('['):
+			for dec.More() {
+				if !value() {
+					return false
+				}
+			}
+		default:
+			return true
+		}
+		_, err = dec.Token() // closing delimiter
+		return err == nil
+	}
+	return value()
 }
 
 // Check before struct decoding can merge duplicate fields or turn null into

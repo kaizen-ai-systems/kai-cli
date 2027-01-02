@@ -4,12 +4,14 @@
 //  1. Only readLine's stdin goroutine may outlive Run on cancellation. Its
 //     one buffered send cannot block, and it never writes config or output.
 //  2. Run waits for command execution and deferred cleanup before returning
-//     an interrupt status. Only main exits the process.
+//     an interrupt status. Only main exits the process, and prompt.ReadSecret
+//     on a signal, because its terminal read cannot be cancelled.
 package cli
 
 import (
 	"bufio"
 	"bytes"
+	"cmp"
 	"context"
 	"crypto/rand"
 	"encoding/json"
@@ -25,16 +27,27 @@ import (
 	"github.com/kaizen-ai-systems/kai-cli/internal/config"
 	"github.com/kaizen-ai-systems/kai-cli/internal/output"
 	"github.com/kaizen-ai-systems/kai-cli/internal/strictjson"
+	egress "github.com/kaizen-ai-systems/kai-cli/internal/transport"
 	"github.com/kaizen-ai-systems/sdk-go/kaizen"
 )
 
 const usage = `Usage: kai [global flags] <command> [arguments] [flags]
+  login
   auth login | status | logout
   sources list | create | sample | sync | delete
   schema export [--dialect postgres|mysql|mariadb] (--name NAME | --source-id ID [--name NAME]) (--db DSN | --db-env NAME | --db-stdin) [--tables LIST | --schemas LIST] [--dry-run]
   query "prompt" (--source ID | --tenant-token-env NAME)
   explain "sql" | --file FILE
+  scan (--ddl FILE | --db-env NAME) [--dialect postgres|mysql|mariadb] [--tenant-col NAME] [--dry-run]
+  init (--ddl FILE | --db-env NAME) [--dialect postgres|mysql|mariadb] [--tenant-col NAME] [--framework next|express] [--dry-run]
   ticket "question" --tenant ID [--schema FILE | --db-env NAME] [--tenant-col NAME] [--out FILE]
+  ask "question" --tenant ID [--source ID] [--db-env NAME]
+  preview "question" --tenants A,B [--source ID] [--db-env NAME] [--with-injection]
+  check FILE... [--dialect postgres|mysql|mariadb] [--policy FILE] [--format text|github] [--strict]
+  pilot [--out FILE]
+  meanings [draft] --db-env NAME [--out FILE]
+  meanings pull | push [--file FILE]
+  meanings suggest --table SCHEMA.TABLE --column COLUMN [--db-env NAME] [--write]
   meanings list | suggest | check | confirm | revoke
   tenant-policy get | set | delete
   mint-token SOURCE
@@ -42,6 +55,10 @@ const usage = `Usage: kai [global flags] <command> [arguments] [flags]
   metrics list | forget
 Use kai <command> [subcommand] --help to list flags.
 Avoid secrets in command arguments. They can appear in shell history and process listings.`
+
+// commandHelp has the commands with a help text of their own.
+var commandHelp = map[string]string{"ticket": ticketHelp, "init": initHelp, "ask": askHelp, "preview": previewHelp, "check": checkHelp, "pilot": pilotHelp,
+	"meanings draft": meaningsDraftHelp, "meanings push": meaningsPushHelp, "meanings pull": meaningsPullHelp}
 
 type usageError string
 
@@ -52,32 +69,49 @@ var errVersion = errors.New("show version")
 type command struct {
 	ctx      context.Context
 	in       io.Reader
-	out      io.Writer // stdout. Only render and fail write to it
+	out      io.Writer // stdout. Only render, fail and a scan write to it
 	diag     output.RedactingWriter
 	flags    *flag.FlagSet
 	supplied map[string]bool
 	name     string
 	args     []string
+	build    string // version of this build
+	// credentials are the keys and the tokens of this run, which the API has had or has
+	// made. A reply can repeat them. Each is also in diag.Secrets, which has others too,
+	// such as the path of the base URL and the password of a DSN.
+	credentials []string
+	typed       bool // diag.Secrets has what was typed at the hidden prompt of the login
 
 	profile       string
+	inherited     bool // neither --profile nor KAIZEN_PROFILE chose the profile of a login or logout
 	settings      config.Profile
 	json, version bool
-	schemaDryRun  bool
+	md            bool // of kai scan
+	offline       bool // the run has no key, no profile and no SDK client
+	keyless       bool // the run makes no request but shows the endpoint
 	timeout       time.Duration
 
 	cfg    *config.Config
 	client *kaizen.Client
+	trip   *egress.Trip // the last attempt of the last governed request, or nil
 }
 
+// Ledger has a line for every request body that a command of governed offers to a
+// connection. main gives it to the transport of the process.
+var Ledger = egress.NewLedger(".kai")
+
 // Run buffers the result until its exit status is known. Only validated API
-// responses can reach stdout on a nonzero exit, and only in JSON mode.
+// responses can reach stdout on a nonzero exit, and only in JSON mode. A scan
+// writes to stdout itself: what it found on this machine comes before its request.
+// The findings of kai check are its result, so they are there on any exit.
 func Run(ctx context.Context, args []string, in io.Reader, stdout, stderr io.Writer, version string) (code int) {
-	c := &command{ctx: ctx, in: in, out: stdout, diag: output.RedactingWriter{W: stderr}}
+	c := &command{ctx: ctx, in: in, out: stdout, diag: output.RedactingWriter{W: stderr}, build: version}
 	defer func() {
 		if err := c.diag.Flush(); err != nil && code == 0 {
 			code = 1
 		}
 	}()
+	defer Ledger.Close()
 	f := flag.NewFlagSet("kai", flag.ContinueOnError)
 	c.flags = f
 	f.SetOutput(io.Discard)
@@ -85,6 +119,7 @@ func Run(ctx context.Context, args []string, in io.Reader, stdout, stderr io.Wri
 	f.StringVar(&c.settings.BaseURL, "base-url", "", "API base URL")
 	f.StringVar(&c.profile, "profile", "", "configuration profile")
 	f.BoolVar(&c.json, "json", false, "write one JSON value to stdout")
+	f.BoolVar(&c.md, "md", false, "kai scan: write the Markdown report to stdout")
 	f.DurationVar(&c.timeout, "timeout", 30*time.Second, "HTTP request timeout")
 	f.BoolVar(&c.version, "version", false, "show version")
 	result, err := c.execute(args)
@@ -96,11 +131,7 @@ func Run(ctx context.Context, args []string, in io.Reader, stdout, stderr io.Wri
 	}
 	if errors.Is(err, flag.ErrHelp) {
 		var help strings.Builder
-		if c.name == "ticket" {
-			fmt.Fprintln(&help, ticketHelp)
-		} else {
-			fmt.Fprintln(&help, usage)
-		}
+		fmt.Fprintln(&help, cmp.Or(commandHelp[c.name], usage))
 		f.SetOutput(&help)
 		f.PrintDefaults()
 		if c.json {
@@ -123,6 +154,9 @@ func (c *command) execute(args []string) (any, error) {
 		return nil, usageError(usage)
 	}
 	c.name, args = args[0], args[1:]
+	if c.name == "meanings" && !c.names(args) {
+		args = append([]string{"draft"}, args...)
+	}
 	switch c.name {
 	case "auth", "sources", "schema", "meanings", "tenant-policy", "metrics":
 		if err := c.parseFlags(args); err != nil {
@@ -136,7 +170,9 @@ func (c *command) execute(args []string) (any, error) {
 		args = args[1:]
 	}
 	switch c.name {
-	case "auth login", "auth status", "auth logout":
+	case "login", "auth login":
+		return c.login(args)
+	case "auth status", "auth logout":
 		return c.auth(args)
 	case "sources list", "sources create", "sources sample", "sources sync", "sources delete":
 		return c.sources(args)
@@ -146,9 +182,22 @@ func (c *command) execute(args []string) (any, error) {
 		return c.query(args)
 	case "explain":
 		return c.explain(args)
+	case "scan":
+		return c.scan(args)
 	case "ticket":
 		return c.ticket(args)
-	case "meanings list", "meanings suggest", "meanings check", "meanings confirm", "meanings revoke":
+	case "init":
+		return c.initialize(args)
+	case "ask":
+		return c.askTenant(args)
+	case "preview":
+		return c.previewTenants(args)
+	case "check":
+		return c.checkFiles(args)
+	case "pilot":
+		return c.pilot(args)
+	case "meanings list", "meanings suggest", "meanings check", "meanings confirm", "meanings revoke",
+		"meanings draft", "meanings push", "meanings pull":
 		return c.meanings(args)
 	case "tenant-policy get", "tenant-policy set", "tenant-policy delete", "mint-token", "unanswered":
 		return c.tenant(args)
@@ -163,6 +212,23 @@ func (c *command) execute(args []string) (any, error) {
 	default:
 		return nil, usageError(usage)
 	}
+}
+
+// names reports whether args name a subcommand, after flags that every command has.
+// kai meanings --db-env NAME does not.
+func (c *command) names(args []string) bool {
+	for len(args) > 0 && strings.HasPrefix(args[0], "-") {
+		name, _, whole := strings.Cut(strings.TrimLeft(args[0], "-"), "=")
+		f := c.flags.Lookup(name)
+		if f == nil {
+			return false
+		}
+		if b, ok := f.Value.(interface{ IsBoolFlag() bool }); !whole && !(ok && b.IsBoolFlag()) && len(args) > 1 {
+			args = args[1:]
+		}
+		args = args[1:]
+	}
+	return len(args) > 0
 }
 
 func (c *command) has(name string) bool { return c.supplied[name] }
@@ -180,13 +246,17 @@ func (c *command) parseFlags(args []string) error {
 	return nil
 }
 
-// parse reads the arguments and, unless the run is local, connects.
+// parse reads the arguments and, unless the run is offline, connects.
 func (c *command) parse(args []string, n int) error {
-	if err := c.parseArgs(args, n); err != nil || c.schemaDryRun {
+	if err := c.parseArgs(args, n); err != nil || c.offline {
 		return err
 	}
 	return c.connect()
 }
+
+// freeText has the commands whose arguments are text or files. Those of the others
+// are IDs, which become a part of a request path.
+var freeText = map[string]bool{"query": true, "explain": true, "ticket": true, "ask": true, "preview": true, "check": true}
 
 // FlagSet stops at the first positional. Resume after each positional so both
 // "query --source id prompt" and "query prompt --source id" work.
@@ -213,7 +283,7 @@ func (c *command) parseArgs(args []string, n int) error {
 		if strings.TrimSpace(v) == "" {
 			return usageError("empty argument")
 		}
-		if c.name != "query" && c.name != "explain" && c.name != "ticket" && (v == "." || v == ".." || strings.ContainsAny(v, "/%?# \n\r\t")) {
+		if !freeText[c.name] && (v == "." || v == ".." || strings.ContainsAny(v, "/%?# \n\r\t")) {
 			return usageError("invalid ID")
 		}
 	}
@@ -230,10 +300,20 @@ func (c *command) parseArgs(args []string, n int) error {
 	if empty != "" {
 		return usageError("--" + empty + " requires a nonempty value")
 	}
+	if c.md && c.name != "scan" {
+		return usageError("--md is for kai scan")
+	}
 	if c.timeout <= 0 {
 		return usageError("--timeout must be positive")
 	}
 	return nil
+}
+
+// credential registers a value that no output of this run may hold, and that a reply
+// of the API can repeat.
+func (c *command) credential(value string) {
+	c.diag.Secrets = append(c.diag.Secrets, value)
+	c.credentials = append(c.credentials, value)
 }
 
 // connect resolves the credential and the endpoint and creates the client. It
@@ -244,30 +324,47 @@ func (c *command) connect() error {
 		return err
 	}
 	c.cfg = cfg
-	if c.name == "auth login" || c.name == "auth logout" {
-		c.profile = cfg.NameForUpdate(c.profile)
+	if c.name == "login" || c.name == "auth login" || c.name == "auth logout" {
+		c.profile, c.inherited = cfg.NameForUpdate(c.profile)
 		return nil
 	}
 	c.profile, c.settings, err = cfg.Resolve(c.profile, c.settings)
 	if err != nil {
 		return err
 	}
-	c.diag.Secrets = append(c.diag.Secrets, c.settings.APIKey)
+	c.credential(c.settings.APIKey)
 	// Queries can authenticate with a tenant token alone.
 	tenantQuery := c.name == "query" && (c.has("tenant-token") || c.has("tenant-token-env"))
-	if c.settings.APIKey == "" && c.name != "auth status" && !tenantQuery {
+	if c.settings.APIKey == "" && c.name != "auth status" && !tenantQuery && !c.keyless {
 		return errors.New("no API key configured; set KAIZEN_API_KEY or run 'kai auth login --api-key-stdin'")
 	}
 	opts := kaizen.ClientConfig{APIKey: c.settings.APIKey, BaseURL: c.settings.BaseURL, Timeout: c.timeout}
 	c.client = kaizen.NewClient(&opts)
-	if c.name == "auth status" || c.name == "ticket" { // NewClient has filled in the default
+	switch c.name {
+	case "auth status", "ticket", "init", "ask", "preview", "meanings push", "meanings pull": // NewClient has filled in the default
 		c.settings.BaseURL = opts.BaseURL
 	}
 	return nil
 }
 
 func (c *command) fail(stdout io.Writer, err error) int {
-	fmt.Fprintln(&c.diag, "kai:", err)
+	var loginErr loginError
+	if errors.As(err, &loginErr) {
+		// Nothing was saved. Since c.cfg was read, another process can have chosen
+		// another active profile, and target has to know it.
+		if now, err := config.Load(); err == nil {
+			c.cfg = now
+		}
+		if loginErr.text != "" {
+			c.tell("kai: "+loginErr.text, loginErr.values...)
+		}
+		return loginErr.exit
+	}
+	if c.typed {
+		c.tell("kai: %s", err.Error()) // gaps would show a short wrong paste
+	} else {
+		fmt.Fprintln(&c.diag, "kai:", err)
+	}
 	var ticketErr *ticketError
 	if errors.As(err, &ticketErr) {
 		if c.json && ticketErr.body != nil {
@@ -318,9 +415,18 @@ var rawControls = regexp.MustCompile(`[\x7f-\x{9f}]`)
 func (c *command) render(stdout io.Writer, result any) int {
 	code := 0
 	var text string
+	_, ticket := result.(*ticketResult)
 	switch r := result.(type) {
+	case scanned:
+		return code
 	case *ticketResult:
 		if code = r.exit; !c.json {
+			if r.always {
+				if _, err := io.WriteString(stdout, r.text); err != nil {
+					return c.fail(stdout, err)
+				}
+				return code
+			}
 			if code == 0 {
 				text = r.text
 			}
@@ -330,6 +436,9 @@ func (c *command) render(stdout io.Writer, result any) int {
 			return code
 		}
 		result = r.body
+	case *loginResult:
+		defer r.notes() // after the line on stdout
+		result, text = r.saved, output.Terminal(r.saved)+"\n"
 	case string:
 		text = output.Terminal(r) + "\n"
 	case *kaizen.AkumaInteractiveQueryResponse:
@@ -361,7 +470,6 @@ func (c *command) render(stdout io.Writer, result any) int {
 		}
 		text = r.Token + "\n"
 	}
-	_, ticket := result.(*ticketResult)
 	if !c.json && code != 0 {
 		fmt.Fprint(&c.diag, text)
 		return code
@@ -378,14 +486,18 @@ func (c *command) render(stdout io.Writer, result any) int {
 			return c.fail(stdout, err)
 		}
 		text = string(data) + "\n"
-		if c.name == "ticket" && terminalOutput(c) {
-			text = rawControls.ReplaceAllStringFunc(text, func(s string) string { return fmt.Sprintf(`\u%04x`, []rune(s)[0]) })
+		if (ticket || c.name == "ticket") && terminalOutput(c) {
+			text = escapeControls(text)
 		}
 	}
 	if _, err := io.WriteString(stdout, text); err != nil {
 		return c.fail(stdout, err)
 	}
 	return code
+}
+
+func escapeControls(text string) string {
+	return rawControls.ReplaceAllStringFunc(text, func(s string) string { return fmt.Sprintf(`\u%04x`, []rune(s)[0]) })
 }
 
 func (c *command) readLine() (string, error) {

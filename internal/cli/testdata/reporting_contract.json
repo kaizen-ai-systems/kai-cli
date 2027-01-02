@@ -1,0 +1,272 @@
+{
+  "contracts": [
+    {
+      "dialect": "postgres",
+      "contractHash": "7a10924308dab754a0246022fe769e32beb334332b146b9958944fabfb2feacc",
+      "contract": {
+        "version": 1,
+        "tables": {
+          "public": {
+            "invoices": {
+              "requiredFilters": ["deleted_at IS NULL"],
+              "columns": {
+                "status": {"enum": {"type": "integer", "values": {"0": "draft", "1": "open", "2": "paid", "3": "void"}}},
+                "amount_cents": {"unit": {"unit": "minor", "scale": 2, "currencyColumn": "currency"}},
+                "created_at": {"timestamp": "utc"}
+              }
+            }
+          }
+        },
+        "measures": {
+          "paid_revenue": {
+            "table": "public.invoices",
+            "expression": "SUM(CASE WHEN status = 2 THEN amount_cents ELSE 0 END)",
+            "unit": "amount_cents",
+            "description": "Paid invoice amounts"
+          }
+        }
+      }
+    },
+    {
+      "dialect": "mysql",
+      "contractHash": "c2063898d87e1e19422bcd5ccca39f9e5576371d9a9bc30493861ed6a53b6e70",
+      "contract": {
+        "version": 1,
+        "tables": {
+          "public": {
+            "invoices": {
+              "requiredFilters": ["deleted_at IS NULL"],
+              "columns": {
+                "status": {"enum": {"type": "integer", "values": {"0": "draft", "1": "open", "2": "paid", "3": "void"}}},
+                "amount_cents": {"unit": {"unit": "minor", "scale": 2, "currencyColumn": "currency"}},
+                "created_at": {"timestamp": "utc"}
+              }
+            }
+          }
+        },
+        "measures": {
+          "paid_revenue": {
+            "table": "public.invoices",
+            "expression": "SUM(CASE WHEN status = 2 THEN amount_cents ELSE 0 END)",
+            "unit": "amount_cents",
+            "description": "Paid invoice amounts"
+          }
+        }
+      }
+    },
+    {
+      "dialect": "postgres",
+      "contractHash": "c01ea73e6875b504161ed617ebf28efa56b07dd91deaaff91946b6d6f02ff3d8",
+      "contract": {
+        "version": 1,
+        "tables": {
+          "public": {
+            "A_t": {
+              "requiredFilters": ["n <> -3", "x <> 'a b'"],
+              "columns": {"kind": {"enum": {"type": "string", "values": {"A b": "P&L", "a:b+c.d-e_f": "R&D (A/P) + 1.0_x-y"}}}}
+            }
+          }
+        },
+        "measures": {"m_1": {"table": "public.A_t", "expression": "COUNT(*) / 1.5", "description": "(A & B) / C"}}
+      }
+    },
+    {
+      "dialect": "mysql",
+      "contractHash": "0871c36f2b0a32d0dfad04a62bd9636bb6417c4efb7fd812c22df745e8d09010",
+      "contract": {
+        "version": 1,
+        "tables": {
+          "public": {
+            "A_t": {
+              "requiredFilters": ["n <> -3", "x <> 'a b'"],
+              "columns": {"kind": {"enum": {"type": "string", "values": {"A b": "P&L", "a:b+c.d-e_f": "R&D (A/P) + 1.0_x-y"}}}}
+            }
+          }
+        },
+        "measures": {"m_1": {"table": "public.A_t", "expression": "COUNT(*) / 1.5", "description": "(A & B) / C"}}
+      }
+    }
+  ],
+  "reply": {
+    "status": "completed",
+    "tenantScope": {"mode": "column_ast", "verified": true, "scopedTables": 1, "sharedReferenceTables": 0, "rlsArmed": false, "checker": "sql_parser_pg"},
+    "reporting": {
+      "verified": true,
+      "checker": "reporting_ast_pg",
+      "contractRevision": 7,
+      "contractHash": "7a10924308dab754a0246022fe769e32beb334332b146b9958944fabfb2feacc",
+      "rules": {"requiredFilters": 1, "enumColumns": 1, "unitColumns": 1, "measures": ["paid_revenue"]}
+    },
+    "columnMetadata": [
+      {"index": 0, "name": "currency", "table": "public.invoices", "column": "currency"},
+      {
+        "index": 1,
+        "name": "status",
+        "table": "public.invoices",
+        "column": "status",
+        "enum": {"type": "integer", "values": {"0": "draft", "1": "open", "2": "paid", "3": "void"}}
+      },
+      {
+        "index": 2,
+        "name": "total",
+        "table": "public.invoices",
+        "column": "amount_cents",
+        "aggregate": "sum",
+        "measure": "paid_revenue",
+        "unit": {"unit": "minor", "scale": 2, "currencyColumn": "currency", "currencyOutput": "currency"}
+      }
+    ],
+    "result": {
+      "sql": "SELECT i.currency, i.status, SUM(CASE WHEN i.status = 2 THEN i.amount_cents ELSE 0 END) AS total FROM public.invoices AS i WHERE i.deleted_at IS NULL AND i.org_id = 'a' GROUP BY i.currency, i.status LIMIT 1000"
+    }
+  },
+  "valid": [
+    {
+      "name": "unknown members",
+      "set": {
+        "/reporting/later": {"a": [1]},
+        "/reporting/rules/later": "x",
+        "/columnMetadata/2/later": 1,
+        "/columnMetadata/2/unit/later": null,
+        "/columnMetadata/1/enum/later": true
+      }
+    },
+    {"name": "no column metadata", "remove": ["/columnMetadata"]},
+    {"name": "empty column metadata", "set": {"/columnMetadata": []}},
+    {"name": "no reporting", "remove": ["/columnMetadata", "/reporting"]},
+    {
+      "name": "MySQL",
+      "set": {
+        "/tenantScope/checker": "sql_parser_mysql",
+        "/reporting/checker": "reporting_ast_mysql",
+        "/reporting/contractHash": "c2063898d87e1e19422bcd5ccca39f9e5576371d9a9bc30493861ed6a53b6e70"
+      }
+    },
+    {"name": "executed, not armed", "set": {"/tenantScope/checker": "sql_parser_pg+db_txn"}},
+    {
+      "name": "executed, armed",
+      "set": {"/tenantScope/checker": "sql_parser_pg+db_txn", "/tenantScope/mode": "column_ast_and_rls", "/tenantScope/rlsArmed": true}
+    },
+    {"name": "no rule applied", "set": {"/reporting/rules": {"requiredFilters": 0, "enumColumns": 0, "unitColumns": 0, "measures": []}}},
+    {
+      "name": "two columns without a name",
+      "remove": ["/columnMetadata/2/unit/currencyOutput"],
+      "set": {"/columnMetadata/0/name": "", "/columnMetadata/1/name": ""}
+    },
+    {"name": "one fixed currency", "set": {"/columnMetadata/2/unit": {"unit": "minor", "scale": 0, "currency": "JPY"}}},
+    {"name": "no declared currency", "set": {"/columnMetadata/2/unit": {"unit": "minor", "scale": 6}}},
+    {"name": "string codes", "set": {"/columnMetadata/1/enum": {"type": "string", "values": {"a b": "R&D"}}}},
+    {"name": "index and name only", "set": {"/columnMetadata/1": {"index": 1, "name": "status"}}}
+  ],
+  "zoned": [
+    {"name": "a time zone", "set": {"/tenantScope/checker": "sql_parser_pg+session_tz", "/reporting/timezone": "America/Chicago"}},
+    {"name": "a time zone, executed", "set": {"/tenantScope/checker": "sql_parser_pg+db_txn+session_tz", "/reporting/timezone": "America/Chicago"}},
+    {"name": "a time zone, armed", "set": {"/tenantScope/checker": "sql_parser_pg+db_txn+session_tz", "/tenantScope/mode": "column_ast_and_rls", "/tenantScope/rlsArmed": true, "/reporting/timezone": "America/Chicago"}},
+    {"name": "a time zone, a schema for each tenant", "set": {"/tenantScope/checker": "sql_parser_pg+session_tz", "/tenantScope/mode": "schema_per_tenant", "/reporting/timezone": "America/Chicago"}},
+    {"name": "a time zone and no contract", "remove": ["/reporting/contractHash", "/reporting/contractRevision", "/columnMetadata"], "set": {"/tenantScope/checker": "sql_parser_pg+session_tz", "/reporting/timezone": "America/Chicago"}},
+    {"name": "UTC and no contract, executed", "remove": ["/reporting/contractHash", "/reporting/contractRevision", "/columnMetadata"], "set": {"/tenantScope/checker": "sql_parser_pg+db_txn+session_tz", "/reporting/timezone": "UTC"}},
+    {"name": "a time zone of three parts", "set": {"/tenantScope/checker": "sql_parser_pg+session_tz", "/reporting/timezone": "America/Argentina/Buenos_Aires"}},
+    {"name": "a time zone and no column metadata", "remove": ["/columnMetadata"], "set": {"/tenantScope/checker": "sql_parser_pg+session_tz", "/reporting/timezone": "America/Port-au-Prince"}},
+    {"name": "a time zone of 64 characters", "set": {"/tenantScope/checker": "sql_parser_pg+session_tz", "/reporting/timezone": "America/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"}}
+  ],
+  "invalid": [
+    {"name": "reporting is null", "set": {"/reporting": null}},
+    {"name": "reporting is not an object", "set": {"/reporting": []}},
+    {"name": "no tenant scope", "remove": ["/tenantScope"]},
+    {"name": "status is not completed", "remove": ["/tenantScope", "/result"], "set": {"/status": "abstained"}},
+    {"name": "an unknown status", "remove": ["/tenantScope"], "set": {"/status": "later"}},
+    {
+      "name": "a code on a completed answer",
+      "remove": ["/reporting", "/columnMetadata", "/tenantScope"],
+      "set": {"/code": "reporting_contract_unproven"}
+    },
+    {"name": "not verified", "set": {"/reporting/verified": false}},
+    {"name": "verified is not a boolean", "set": {"/reporting/verified": "true"}},
+    {"name": "verified is missing", "remove": ["/reporting/verified"]},
+    {"name": "no contract identity", "remove": ["/reporting/contractHash", "/reporting/contractRevision", "/columnMetadata"]},
+    {"name": "no contract identity, with column metadata", "remove": ["/reporting/contractHash", "/reporting/contractRevision"]},
+    {"name": "hash without revision", "remove": ["/reporting/contractRevision"]},
+    {"name": "revision without hash", "remove": ["/reporting/contractHash"]},
+    {"name": "a hash of 63 characters", "set": {"/reporting/contractHash": "7a10924308dab754a0246022fe769e32beb334332b146b9958944fabfb2feac"}},
+    {"name": "a hash of 65 characters", "set": {"/reporting/contractHash": "7a10924308dab754a0246022fe769e32beb334332b146b9958944fabfb2feacc0"}},
+    {"name": "an upper-case hash", "set": {"/reporting/contractHash": "7A10924308DAB754A0246022FE769E32BEB334332B146B9958944FABFB2FEACC"}},
+    {"name": "a hash with a line feed", "set": {"/reporting/contractHash": "7a10924308dab754a0246022fe769e32beb334332b146b9958944fabfb2feacc\n"}},
+    {"name": "revision 0", "set": {"/reporting/contractRevision": 0}},
+    {"name": "a fractional revision", "set": {"/reporting/contractRevision": 1.5}},
+    {"name": "a revision as text", "set": {"/reporting/contractRevision": "7"}},
+    {"name": "a boolean revision", "set": {"/reporting/contractRevision": true}},
+    {"name": "an unknown checker", "set": {"/reporting/checker": "reporting_ast"}},
+    {"name": "checker is missing", "remove": ["/reporting/checker"]},
+    {"name": "a MySQL receipt on a PostgreSQL answer", "set": {"/reporting/checker": "reporting_ast_mysql"}},
+    {"name": "a PostgreSQL receipt on a MySQL answer", "set": {"/tenantScope/checker": "sql_parser_mysql"}},
+    {"name": "a time zone checker", "set": {"/tenantScope/checker": "sql_parser_pg+session_tz"}},
+    {"name": "a time zone checker in a transaction", "set": {"/tenantScope/checker": "sql_parser_pg+db_txn+session_tz"}},
+    {"name": "rules are missing", "remove": ["/reporting/rules"]},
+    {"name": "a rule count is missing", "remove": ["/reporting/rules/enumColumns"]},
+    {"name": "a negative rule count", "set": {"/reporting/rules/requiredFilters": -1}},
+    {"name": "a fractional rule count", "set": {"/reporting/rules/unitColumns": 0.5}},
+    {"name": "a boolean rule count", "set": {"/reporting/rules/enumColumns": true}},
+    {"name": "measures are missing", "remove": ["/reporting/rules/measures"]},
+    {"name": "measures are null", "set": {"/reporting/rules/measures": null}},
+    {"name": "measures are not names", "set": {"/reporting/rules/measures": [1]}},
+    {"name": "column metadata without reporting", "remove": ["/reporting"]},
+    {"name": "empty column metadata without reporting", "remove": ["/reporting"], "set": {"/columnMetadata": []}},
+    {"name": "column metadata is null", "set": {"/columnMetadata": null}},
+    {"name": "column metadata is not an array", "set": {"/columnMetadata": {}}},
+    {"name": "an entry is not an object", "set": {"/columnMetadata/0": "currency"}},
+    {"name": "an entry is null", "set": {"/columnMetadata/0": null}},
+    {"name": "a duplicate index", "set": {"/columnMetadata/1/index": 0}},
+    {"name": "a negative index", "set": {"/columnMetadata/0/index": -1}},
+    {"name": "a fractional index", "set": {"/columnMetadata/0/index": 0.5}},
+    {"name": "an index as text", "set": {"/columnMetadata/0/index": "0"}},
+    {"name": "index is missing", "remove": ["/columnMetadata/0/index"]},
+    {"name": "name is missing", "remove": ["/columnMetadata/1/name"]},
+    {"name": "name is null", "set": {"/columnMetadata/1/name": null}},
+    {"name": "name is not text", "set": {"/columnMetadata/1/name": 1}},
+    {"name": "table is not text", "set": {"/columnMetadata/1/table": 1}},
+    {"name": "column is null", "set": {"/columnMetadata/1/column": null}},
+    {"name": "aggregate is not text", "set": {"/columnMetadata/2/aggregate": true}},
+    {"name": "measure is not text", "set": {"/columnMetadata/2/measure": []}},
+    {"name": "unit is not an object", "set": {"/columnMetadata/2/unit": "minor"}},
+    {"name": "an unknown unit", "set": {"/columnMetadata/2/unit/unit": "major"}},
+    {"name": "scale 7", "set": {"/columnMetadata/2/unit/scale": 7}},
+    {"name": "a negative scale", "set": {"/columnMetadata/2/unit/scale": -1}},
+    {"name": "a fractional scale", "set": {"/columnMetadata/2/unit/scale": 0.5}},
+    {"name": "scale is missing", "remove": ["/columnMetadata/2/unit/scale"]},
+    {"name": "currency is not text", "set": {"/columnMetadata/2/unit/currency": 1}},
+    {"name": "the currency output has no entry", "set": {"/columnMetadata/2/unit/currencyOutput": "other"}},
+    {"name": "the currency output is empty", "set": {"/columnMetadata/2/unit/currencyOutput": ""}},
+    {"name": "the currency output has two entries", "set": {"/columnMetadata/1/name": "currency"}},
+    {"name": "the currency output is its own entry", "set": {"/columnMetadata/2/unit/currencyOutput": "total"}},
+    {"name": "an unknown code type", "set": {"/columnMetadata/1/enum/type": "float"}},
+    {"name": "codes are missing", "remove": ["/columnMetadata/1/enum/values"]},
+    {"name": "codes are an array", "set": {"/columnMetadata/1/enum/values": ["draft"]}},
+    {"name": "a label is not text", "set": {"/columnMetadata/1/enum/values/0": 0}},
+    {"name": "a label is null", "set": {"/columnMetadata/1/enum/values/0": null}},
+    {"name": "codes are not an object", "set": {"/columnMetadata/1/enum": null}},
+    {"name": "a time zone without its checker", "set": {"/reporting/timezone": "America/Chicago"}},
+    {"name": "a time zone without its checker, no contract", "remove": ["/reporting/contractHash", "/reporting/contractRevision", "/columnMetadata"], "set": {"/reporting/timezone": "America/Chicago"}},
+    {"name": "a time zone without its checker, executed", "set": {"/tenantScope/checker": "sql_parser_pg+db_txn", "/reporting/timezone": "America/Chicago"}},
+    {"name": "a time zone on a MySQL answer", "set": {"/tenantScope/checker": "sql_parser_mysql", "/reporting/checker": "reporting_ast_mysql", "/reporting/timezone": "America/Chicago"}},
+    {"name": "a MySQL time zone checker", "set": {"/tenantScope/checker": "sql_parser_mysql+session_tz", "/reporting/checker": "reporting_ast_mysql", "/reporting/timezone": "America/Chicago"}},
+    {"name": "a time zone checker in another order", "set": {"/tenantScope/checker": "sql_parser_pg+session_tz+db_txn", "/reporting/timezone": "America/Chicago"}},
+    {"name": "a time zone checker without reporting", "remove": ["/reporting", "/columnMetadata"], "set": {"/tenantScope/checker": "sql_parser_pg+session_tz"}},
+    {"name": "a time zone checker in a transaction, without reporting", "remove": ["/reporting", "/columnMetadata"], "set": {"/tenantScope/checker": "sql_parser_pg+db_txn+session_tz"}},
+    {"name": "a time zone checker and no contract", "remove": ["/reporting/contractHash", "/reporting/contractRevision", "/columnMetadata"], "set": {"/tenantScope/checker": "sql_parser_pg+session_tz"}},
+    {"name": "a time zone and column metadata without a contract", "remove": ["/reporting/contractHash", "/reporting/contractRevision"], "set": {"/tenantScope/checker": "sql_parser_pg+session_tz", "/reporting/timezone": "America/Chicago"}},
+    {"name": "a time zone and a hash without revision", "remove": ["/reporting/contractRevision", "/columnMetadata"], "set": {"/tenantScope/checker": "sql_parser_pg+session_tz", "/reporting/timezone": "America/Chicago"}},
+    {"name": "a time zone and a revision without hash", "remove": ["/reporting/contractHash", "/columnMetadata"], "set": {"/tenantScope/checker": "sql_parser_pg+session_tz", "/reporting/timezone": "America/Chicago"}},
+    {"name": "a time zone and an empty contract identity", "remove": ["/columnMetadata"], "set": {"/tenantScope/checker": "sql_parser_pg+session_tz", "/reporting/contractRevision": 0, "/reporting/contractHash": "", "/reporting/timezone": "America/Chicago"}},
+    {"name": "the time zone is null", "set": {"/tenantScope/checker": "sql_parser_pg+session_tz", "/reporting/timezone": null}},
+    {"name": "the time zone is empty", "set": {"/tenantScope/checker": "sql_parser_pg+session_tz", "/reporting/timezone": ""}},
+    {"name": "the time zone is not text", "set": {"/tenantScope/checker": "sql_parser_pg+session_tz", "/reporting/timezone": 1}},
+    {"name": "the time zone is an offset", "set": {"/tenantScope/checker": "sql_parser_pg+session_tz", "/reporting/timezone": "+05:30"}},
+    {"name": "the time zone has a line feed", "set": {"/tenantScope/checker": "sql_parser_pg+session_tz", "/reporting/timezone": "America/Chicago\n"}},
+    {"name": "the time zone has a space", "set": {"/tenantScope/checker": "sql_parser_pg+session_tz", "/reporting/timezone": "America/New York"}},
+    {"name": "the time zone has four parts", "set": {"/tenantScope/checker": "sql_parser_pg+session_tz", "/reporting/timezone": "a/b/c/d"}},
+    {"name": "the time zone has an empty part", "set": {"/tenantScope/checker": "sql_parser_pg+session_tz", "/reporting/timezone": "America//Chicago"}},
+    {"name": "the time zone starts with a slash", "set": {"/tenantScope/checker": "sql_parser_pg+session_tz", "/reporting/timezone": "/UTC"}},
+    {"name": "the time zone leaves its directory", "set": {"/tenantScope/checker": "sql_parser_pg+session_tz", "/reporting/timezone": "../etc/passwd"}},
+    {"name": "the time zone has 65 characters", "set": {"/tenantScope/checker": "sql_parser_pg+session_tz", "/reporting/timezone": "America/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"}}
+  ]
+}

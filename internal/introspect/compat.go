@@ -25,6 +25,10 @@ import (
 //  2. Every relation below an uploaded table is judged, to any depth and
 //     through partition edges too.
 //  3. A read that fails is an error, never a pass.
+//  4. A shared table has no tenant column, and that is established: PostgreSQL
+//     hides no row of pg_attribute. MySQL and MariaDB list a column only to a role
+//     that has a privilege on it, so there the server is asked to resolve the name.
+//     The statement is prepared and never executed.
 
 // Compat is what the tenant policy says about the uploaded tables. Names are
 // schema.table with exactly one dot.
@@ -37,6 +41,12 @@ type Compat struct {
 type CompatError struct{ Check, Message string }
 
 func (e *CompatError) Error() string { return e.Message }
+
+// sharedWithColumn is the refusal of a table that the verified SQL reads without
+// a tenant filter and that still has rows of each tenant in this database.
+func sharedWithColumn(check, table, column string) error {
+	return &CompatError{check, fmt.Sprintf("%s is shared in the tenant policy and has the column %s in this database", table, column)}
+}
 
 // TxBeginner is a *sql.DB or the *sql.Conn that will run the SQL.
 type TxBeginner interface {
@@ -139,6 +149,8 @@ func PostgresCompat(ctx context.Context, db TxBeginner, c Compat) (rlsActive int
 			return &CompatError{"C1", table + " is not a table in this database"}
 		case partition:
 			return &CompatError{"C1", table + " is a partition of another table in this database"}
+		case !isTenant && oid != 0:
+			return sharedWithColumn("C6", table, c.Column)
 		case !isTenant:
 		case oid == 0:
 			return &CompatError{"C2", fmt.Sprintf("%s has no column %s in this database", table, c.Column)}
@@ -287,10 +299,33 @@ func MySQLCompat(ctx context.Context, db TxBeginner, c Compat) error {
 			return &CompatError{"M2", fmt.Sprintf("the type of %s.%s in this database does not compare exactly with a %s tenant ID", table, c.Column, c.ValueType)}
 		}
 	}
+	for _, table := range c.Shared {
+		if err := mysqlLacksColumn(ctx, tx, table, c.Column); err != nil {
+			return err
+		}
+	}
 	if err := tx.Commit(); err != nil {
 		return safeMySQLError(ctx, failed, err)
 	}
 	return nil
+}
+
+// mysqlLacksColumn returns nil only when the server itself says that the table
+// has no such column. Both names have the grammar of a saved setup.
+func mysqlLacksColumn(ctx context.Context, tx *sql.Tx, table, column string) error {
+	database, name, _ := strings.Cut(table, ".")
+	stmt, err := tx.PrepareContext(ctx, fmt.Sprintf("SELECT `%s` FROM `%s`.`%s`", column, database, name))
+	var refused *mysql.MySQLError
+	switch {
+	case err == nil:
+		stmt.Close()
+		return sharedWithColumn("M4", table, column)
+	case !errors.As(err, &refused):
+		return safeMySQLError(ctx, "cannot check the MySQL catalog", err)
+	case refused.Number == 1054: // unknown column
+		return nil
+	}
+	return &CompatError{"M5", fmt.Sprintf("kai cannot establish that %s has no column %s with this database role. Give the role a SELECT privilege on the whole table", table, column)}
 }
 
 var (

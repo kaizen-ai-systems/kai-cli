@@ -1,3 +1,5 @@
+//go:build unix && !solaris && !aix
+
 package cli
 
 import (
@@ -15,7 +17,6 @@ import (
 	"github.com/kaizen-ai-systems/kai-cli/internal/introspect"
 )
 
-const localDSN = "postgres://user:privatePassword@vpc.internal/db"
 const sourceID = "aaaabbbb-1111-4222-8333-444455556666"
 const exportedTables = `"dialect":"postgres","tables":[{"name":"public.invoices","columns":[{"name":"id","type":"uuid"}]}]`
 

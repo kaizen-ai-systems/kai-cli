@@ -1,3 +1,5 @@
+//go:build unix && !solaris && !aix
+
 package cli
 
 import (
@@ -14,42 +16,6 @@ import (
 	"testing"
 	"time"
 )
-
-type transport func(*http.Request) (*http.Response, error)
-
-func (fn transport) RoundTrip(req *http.Request) (*http.Response, error) { return fn(req) }
-
-// The SDK uses http.Client with nil Transport. Swap the default only in
-// serial tests so requests exercise the real SDK without opening listeners.
-func setup(t *testing.T) string {
-	t.Helper()
-	dir := t.TempDir()
-	t.Setenv("XDG_CONFIG_HOME", dir)
-	t.Setenv("KAIZEN_PROFILE", "")
-	t.Setenv("KAIZEN_API_KEY", "kz_ownersecret")
-	t.Setenv("KAIZEN_API_BASE_URL", "https://api.example")
-	old := http.DefaultTransport
-	t.Cleanup(func() { http.DefaultTransport = old })
-	http.DefaultTransport = transport(func(req *http.Request) (*http.Response, error) {
-		t.Errorf("unexpected request: %v", req.URL)
-		return nil, errors.New("unexpected HTTP")
-	})
-	return filepath.Join(dir, "kai", "config.json")
-}
-
-func response(status int, body string) (*http.Response, error) {
-	return &http.Response{StatusCode: status, Body: io.NopCloser(strings.NewReader(body)), Header: make(http.Header)}, nil
-}
-
-func run(t *testing.T, code int, stdin string, args ...string) (string, string) {
-	t.Helper()
-	var out, diag strings.Builder
-	got := Run(context.Background(), args, strings.NewReader(stdin), &out, &diag, "test-version")
-	if got != code || code != 0 && !strings.Contains(strings.Join(args, " "), "--json") && out.Len() != 0 {
-		t.Fatalf("%v: exit %d (want %d), stdout %q, stderr %q", args, got, code, out.String(), diag.String())
-	}
-	return out.String(), diag.String()
-}
 
 func checkRequest(t *testing.T, r *http.Request, method, path, key, body string) {
 	t.Helper()

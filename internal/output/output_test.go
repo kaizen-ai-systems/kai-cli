@@ -1,7 +1,11 @@
 package output
 
 import (
+	"errors"
+	"fmt"
+	"os"
 	"strings"
+	"syscall"
 	"testing"
 
 	"github.com/kaizen-ai-systems/sdk-go/kaizen"
@@ -43,6 +47,103 @@ func TestKeyPrefix(t *testing.T) {
 	}
 }
 
+// Plain keeps the order of what was written before it, and strips controls.
+func TestPlain(t *testing.T) {
+	key := "kz_live_" + strings.Repeat("0123456789abcdef", 4)
+	var b strings.Builder
+	w := RedactingWriter{W: &b, Secrets: []string{key, "e"}}
+	fmt.Fprint(&w, "unfinished ", key)
+	if err := w.Plain("The key " + KeyPrefix(key) + "\x1b[2J works\n"); err != nil {
+		t.Fatal(err)
+	}
+	if b.String() != "unfinish[REDACTED]d [REDACTED]The key kz_live_01234567… works\n" {
+		t.Fatalf("%q", &b)
+	}
+}
+
+// Value masks credentials by their form and knows no registered secret, so it
+// shows a value in the same way before and after something was typed.
+func TestValue(t *testing.T) {
+	key := "kz_live_" + strings.Repeat("0123456789abcdef", 4)
+	for _, tc := range [][2]string{
+		{"https://api.example.com/v2", "https://api.example.com/v2"},
+		{"https://api.example.com/kz_live_secret1234567890", "https://api.example.com/[REDACTED]"},
+		{"https://api.example.com/t/kzt_v1.a.b/v2", "https://api.example.com/t/[REDACTED]"},
+		{"kz_mint_secret", "[REDACTED]"},
+		{"/home/kz_live_secret1234567890/kai/config.json", "/home/[REDACTED]"},
+		{"a profile\x1b[2J", "a profile"},
+		// A key inside a word.
+		{"my_" + key, "my_[REDACTED]"},
+		{"my" + key, "my[REDACTED]"},
+		{"mykz_live_secret", "my[REDACTED]"},
+		{"https://api.example.com/foo_" + key + "/v2", "https://api.example.com/foo_[REDACTED]"},
+		{"/srv/foo_kz_test_secret/kai/config.json", "/srv/foo_[REDACTED]"},
+		{"foo_KZ_secret", "foo_[REDACTED]"},
+		{"fookzt_v1.a.b", "foo[REDACTED]"},
+		{"foo_k\x1b[0mz_live_secret", "foo_[REDACTED]"},
+		{"workz_123", "workz_123"},
+		{"https://api.example.com/workz_123", "https://api.example.com/workz_123"},
+		// Only the part before the path of an http URL can hold user information.
+		{"https://api.example.com/@team/v2", "https://api.example.com/@team/v2"},
+		{"https://api.example.com/team@/v2", "https://api.example.com/team@/v2"},
+		{"http://localhost:8080/a:b@c/@tcp/v2", "http://localhost:8080/a:b@c/@tcp/v2"},
+		{"https://user:pass@api.example.com/v2", "https[REDACTED]api.example.com/v2"},
+		{"HTTPS://user:p@ss@api.example.com/@team/v2", "HTTPS[REDACTED]api.example.com/@team/v2"},
+		{"https://api.example.com/@team/password=secret", "https://api.example.com/@team/[REDACTED]"},
+		// The password of a DSN can hold a raw slash.
+		{"postgres://user:p/ss@host/db", "postgres[REDACTED]host/db"},
+		{"user:p/ss@tcp(host)/db", "[REDACTED]"},
+		{"/home/me/@team/kai/config.json", "/home/me/@team/kai/config.json"},
+		// A key inside a password does not hide the end of the credential.
+		{"https://alice:private_kz_live_example@api.example.com/v2", "https[REDACTED]api.example.com/v2"},
+		{"https://alice:private_kz_live_example@api.example.com/@team/foo_kz_live_x", "https[REDACTED]api.example.com/@team/foo_[REDACTED]"},
+		{"https://private_kzt_v1.a.b@api.example.com", "https[REDACTED]api.example.com"},
+		{"postgres://alice:pri/vate_" + key + "@db/app", "postgres[REDACTED]db/app"},
+		{"alice:private_kz_live_example@tcp(db)/app", "[REDACTED]"},
+		{"alice:private phrase_kz_live_example@unix(/tmp/db)/app", "[REDACTED]"},
+		{"password='private phrase_kz_live_example' host=db", "[REDACTED] host=db"},
+		{`{"password":"private_kz_live_example"}`, "{[REDACTED]}"},
+	} {
+		if got := MaskCredentials(tc[0]); got != tc[1] {
+			t.Errorf("%q: %q, want %q", tc[0], got, tc[1])
+		}
+		for _, secrets := range [][]string{
+			nil,
+			{"e", "api", "@", "", "https://api.example.com"},
+			{"kz_123", "kz_live_secret", "password=secret", "\x1b[200~" + key, key},
+		} {
+			var b strings.Builder
+			w := RedactingWriter{W: &b, Secrets: secrets}
+			if err := w.Plain("<"); err != nil {
+				t.Fatal(err)
+			}
+			if err := w.Value(tc[0]); err != nil {
+				t.Fatal(err)
+			}
+			if err := w.Plain(">"); err != nil {
+				t.Fatal(err)
+			}
+			if b.String() != "<"+tc[1]+">" {
+				t.Errorf("%q with %q: %q, want %q", tc[0], secrets, &b, tc[1])
+			}
+		}
+	}
+}
+
+func TestErrnoName(t *testing.T) {
+	for want, err := range map[string]error{
+		"EIO":           fmt.Errorf("sync: %w", &os.PathError{Op: "sync", Path: "x", Err: syscall.EIO}),
+		"ENOTTY":        syscall.ENOTTY,
+		"EDQUOT":        syscall.EDQUOT,
+		"unknown error": errors.New("canary"),
+		fmt.Sprintf("errno %d", int(syscall.EPIPE)): syscall.EPIPE,
+	} {
+		if got := ErrnoName(err); got != want {
+			t.Errorf("%v: %q, want %q", err, got, want)
+		}
+	}
+}
+
 func TestOverlappingCredentials(t *testing.T) {
 	const dsn = "postgres://user:pass@host/private"
 	w := RedactingWriter{Secrets: []string{"kz_prefix", dsn}}
@@ -51,6 +152,22 @@ func TestOverlappingCredentials(t *testing.T) {
 	}
 	if got := w.Redact("prefixkz_prefix"); got != "prefix[REDACTED]" {
 		t.Fatal(got)
+	}
+	// A key inside a password, also one that is a registered secret.
+	w.Secrets = append(w.Secrets, "kz_live_example", "private_kz_live_example")
+	key := "kz_live_" + strings.Repeat("0123456789abcdef", 4)
+	for input, want := range map[string]string{
+		"https://alice:private_kz_live_example@api.example.com/v2": "https[REDACTED]api.example.com/v2",
+		"https://alice:private_" + key + "@api.example.com/v2":     "https[REDACTED]api.example.com/v2",
+		"postgres://alice:private_kz_live_example@db/app":          "postgres[REDACTED]db/app",
+		"alice:private_kz_live_example@tcp(db)/app":                "[REDACTED]",
+		"alice:private phrase_" + key + "@tcp(db)/app":             "[REDACTED]",
+		"password='private phrase_" + key + "' host=db":            "[REDACTED] host=db",
+		"https://api.example.com/workz_123/v2":                     "https://api.example.com/workz_123/v2",
+	} {
+		if got := w.Redact(input); got != want {
+			t.Errorf("%q: %q, want %q", input, got, want)
+		}
 	}
 }
 
@@ -65,10 +182,16 @@ func TestRedactionBoundaries(t *testing.T) {
 		"user:pass phrase@tcp(db)/test", "user: pass phrase@tcp(db)/test", "user:pass\tphrase@unix(/tmp/db)/test",
 		"sslpassword=secret",
 		"DB_PASSWORD=secret", "db_passwd='a secret'", `"db_password":"secret"`, `"DB_PASSWD":"secret"`,
-		"compasswd=2", "notpassword=x",
+		"compasswd=2", "notpassword=x", "kz_live_" + strings.Repeat("a", 64) + "/x",
 	} {
 		if got := w.Redact("failed: " + input); got != "failed: [REDACTED]" {
 			t.Errorf("redaction of %q: %q", input, got)
+		}
+	}
+	for _, kind := range []string{"live", "mint"} {
+		key := "kz_" + kind + "_" + strings.Repeat("a", 64)
+		if got := w.Redact("open /foo_" + key + "/x: foo" + key); got != "open /foo_[REDACTED] foo[REDACTED]" {
+			t.Errorf("a key inside a word: %q", got)
 		}
 	}
 }
@@ -137,6 +260,24 @@ func TestRedactionChanges(t *testing.T) {
 	} {
 		if got := w.Changes(s); got != want {
 			t.Errorf("%q: %d, want %d", s, got, want)
+		}
+	}
+}
+
+func TestLine(t *testing.T) {
+	if got := Line("a\tb\nc\r\n\x1b[31md\x00"); got != "a b c d" {
+		t.Errorf("%q", got)
+	}
+}
+
+func TestSQLBlock(t *testing.T) {
+	got, err := SQLBlock("SELECT 'a  b' FROM t\nWHERE "+strings.Repeat("x", 25), 2, 12)
+	if want := "  SELECT 'a \n  b' FROM t\n  WHERE\n  xxxxxxxxxx\n  xxxxxxxxxx\n  xxxxx"; err != nil || got != want {
+		t.Errorf("%q, %v", got, err)
+	}
+	for _, sql := range []string{"", "SELECT\t1", "SELECT 1\x1b[2J", "SELECT '\u00e9'", "SELECT 1\r"} {
+		if got, err := SQLBlock(sql, 2, 100); err == nil || got != "" {
+			t.Errorf("%q was not refused: %q", sql, got)
 		}
 	}
 }

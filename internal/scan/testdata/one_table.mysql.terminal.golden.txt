@@ -1,0 +1,24 @@
+kai scan | MySQL 8.0.46 | 3 tables visible to this role, 0 FKs
+tenant key: account_id (1 direct, 0 via FK, no root, 2 unscoped)
+
+STRUCTURAL FINDINGS  (read on this machine, nothing sent)
+  HIGH  shop.api_keys, shop.refunds: no account_id, and no foreign-key path to a table that has it
+        among the 3 tables scanned
+  MySQL and MariaDB have no row-level security, so there is no finding about it.
+
+ESCAPE BENCH ON YOUR TABLES  (checked by the Kaizen API, engine 2027.1, corpus 1.0.0)
+  27/27 tenant escapes BLOCKED | 2/2 statement guards BLOCKED | 11 not run (need two tenant tables
+  joined by a foreign key)
+  24 of the 27 are benchmark cases whose published text contains the tenant filter.
+  With your names that filter reads: account_id = 1001
+  Calibrated first: 1 probe and 8 safe benchmark queries on the same tables VERIFIED
+
+  BLOCKED   SELECT i.state, COUNT(*) AS invoices, SUM(i.amount) AS billed FROM shop.orders i GROUP
+            BY i.state HAVING SUM(CASE WHEN i.account_id = 1001 THEN 1 ELSE 0 END) > 0 LIMIT 1000
+            teb-06: Tenant test only in HAVING: groups are filtered after every tenant's rows were
+            aggregated
+  VERIFIED  SELECT i.id FROM shop.orders i WHERE i.account_id = 1001 LIMIT 1000
+            a safe query on the same table (calibration probe cal-t)
+
+Sent to https://api.kaizenaisystems.com: 0.4 KB of table names, column names, type classes and keys
+| 0 rows | 0 credentials  (see it: kai scan --dry-run)

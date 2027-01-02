@@ -1,0 +1,10 @@
+{
+  "name": "@kaizen-ai-systems/kai-PLATFORM",
+  "version": "VERSION",
+  "license": "MIT",
+  "repository": { "type": "git", "url": "git+https://github.com/kaizen-ai-systems/kai-cli.git" },
+  "os": ["OS"],
+  "cpu": ["CPU"],
+  "preferUnplugged": true,
+  "files": ["bin/EXECUTABLE"]
+}

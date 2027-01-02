@@ -2,6 +2,7 @@ package cli
 
 import (
 	"bytes"
+	"cmp"
 	"context"
 	"crypto/sha256"
 	"encoding/hex"
@@ -21,6 +22,7 @@ import (
 
 	"github.com/kaizen-ai-systems/kai-cli/internal/config"
 	"github.com/kaizen-ai-systems/kai-cli/internal/introspect"
+	"github.com/kaizen-ai-systems/kai-cli/internal/output"
 	"github.com/kaizen-ai-systems/kai-cli/internal/strictjson"
 	"github.com/kaizen-ai-systems/sdk-go/kaizen"
 )
@@ -51,8 +53,10 @@ import (
 //	    through the SDK runner. Nothing else.
 //	T9  The owner key, the tenant token, the DSN, driver text, a raw reply body
 //	    and the path of the base URL reach no output and no file. The path is
-//	    registered as a secret in two spellings, and clean filters a server
-//	    message whole before it cuts it.
+//	    registered as a secret in each spelling, and clean filters a server
+//	    message whole, before and after it changes the white space, and only
+//	    then cuts it. SQL is never filtered: exposes discards a reply that
+//	    repeats a value that the API has had.
 //	T10 The saved setup has no free text and no secret, is regular with mode 0600,
 //	    and neither it nor its directory is a symlink. See config/ticket.go.
 //	T11 A saved setup is used without lookups only when this user trusted its
@@ -152,6 +156,7 @@ type ticketResult struct {
 	body map[string]any
 
 	noStdout bool // body stays nil, so stdout is empty also with --json
+	always   bool // text goes to stdout on any exit: the findings of kai check
 }
 
 type ticket struct {
@@ -160,6 +165,8 @@ type ticket struct {
 	dsn *dsnInput
 
 	tenant, schemaPath, dialect, tables, database string
+	schemas                                       string // of kai init, which also reads column facts
+	facts                                         bool
 	tenantCol, tenantType, sharedTables, rls      string
 	name, sourceID, out, configPath               string
 	sqlTimeout                                    time.Duration
@@ -169,17 +176,24 @@ type ticket struct {
 	noSave, reset                             bool
 	question                                  string
 	mode2                                     bool
+	file                                      *config.TicketFile // the saved setup, used or not
 	saved                                     *config.TicketFile // the setup of a verify run or a trusted one
 	plan                                      ticketPlan
 	db                                        *ticketDatabase
 	rlsActive                                 int
 	files                                     ticketFiles
 	apiOrigin, apiPathDigest, shownOrigin     string
-	target                                    string // the source ID, once it is known
+	privatePaths                              []string // the path of the base URL, escaped, decoded and as output.Line shows it. A reply can repeat it
+	target                                    string   // the source ID, once it is known
 	revision                                  int64
 	finishing                                 bool // a write was sent, so an interrupt still needs its stop text
 	sources                                   []kaizen.AkumaSource
 	policyWarnings                            []map[string]any
+	unwritten                                 bool   // the ledger has no line for what became of a question
+	asFound                                   bool   // kai ask and kai preview, which change no source and take its policy as it is
+	columnFacts                               string // what the server did with the facts of this run's upload
+
+	checkMore func(*kaizen.AkumaInteractiveQueryResponse) string // of kai preview, for an abstention and, after checkReply, for SQL
 }
 
 // ticketPlan is the setup that this run's schema and flags describe.
@@ -284,6 +298,7 @@ func (t *ticket) run() (any, error) {
 	if err != nil && !errors.Is(err, os.ErrNotExist) {
 		return nil, err
 	}
+	t.file = file
 	if err := t.useSetup(file); err != nil {
 		return nil, err
 	}
@@ -353,6 +368,9 @@ func (t *ticket) run() (any, error) {
 	}
 	// A fast run: a mint and a question, and no lookup.
 	t.say(hygieneLine)
+	if err := openLedger(); err != nil {
+		return nil, err
+	}
 	t.say("Sending the tenant ID and the question to %s.", t.shownOrigin)
 	if err := t.mint(); err != nil {
 		return nil, err
@@ -375,7 +393,7 @@ func (t *ticket) checkUsage() error {
 	switch {
 	case t.has("dialect") && !mysql && t.dialect != "postgres":
 		return usageError("--dialect must be postgres, mysql or mariadb")
-	case t.has("tenant-type") && t.tenantType != "text" && t.tenantType != "uuid" && t.tenantType != "int64":
+	case t.has("tenant-type") && !slices.Contains(tenantValueTypes, t.tenantType):
 		return usageError("--tenant-type must be text, uuid or int64")
 	case t.schemaPath != "" && t.mode2:
 		return usageError("choose --schema or a database, not both")
@@ -529,13 +547,20 @@ func (t *ticket) bindEndpoint() error {
 	if path != "" {
 		// An error message can repeat the request path.
 		t.shownOrigin += " (and a path, not shown)"
-		t.diag.Secrets = append(t.diag.Secrets, path)
-		if plain, err := url.PathUnescape(path); err == nil && plain != path {
-			t.diag.Secrets = append(t.diag.Secrets, plain)
+		plain, _ := url.PathUnescape(path) // empty after an error, which an escaped path does not give
+		for _, spelling := range slices.Compact([]string{path, plain, output.Line(plain)}) {
+			if spelling != "" && spelling != "/" {
+				t.diag.Secrets = append(t.diag.Secrets, spelling)
+				t.privatePaths = append(t.privatePaths, spelling)
+			}
 		}
 	}
+	other := ""
+	if t.flags.Lookup("config") != nil {
+		other = ", or another --config"
+	}
 	if t.saved != nil && (t.saved.APIOrigin != t.apiOrigin || t.saved.APIPathSHA256 != t.apiPathDigest) {
-		return ticketFailure(exitSetup, "the saved setup is for another endpoint: %s. This run uses %s. Use the same --profile and --base-url as the setup, or another --config", t.saved.APIOrigin, t.shownOrigin)
+		return ticketFailure(exitSetup, "the saved setup is for another endpoint: %s. This run uses %s. Use the same --profile and --base-url as the setup%s", t.saved.APIOrigin, t.shownOrigin, other)
 	}
 	return nil
 }
@@ -666,115 +691,16 @@ func (t *ticket) sourceName() string {
 	if t.name != "" {
 		return t.name
 	}
-	return "kai-ticket"
+	return "kai-" + t.command.name
 }
 
 // readSchema fills the plan from the schema input. A setup flag that was not
 // given keeps the value of a trusted setup. Every failure that is about the
 // input or the database's facts exits 2.
 func (t *ticket) readSchema() error {
-	var data []byte
-	var export *ticketExport
-	if !t.mode2 {
-		var err error
-		if data, err = readSchemaFile(t.schemaPath); err != nil {
-			return err
-		}
-		if bytes.HasPrefix(bytes.TrimLeft(data, " \t\r\n"), []byte("{")) {
-			if t.database != "" {
-				return usageError("--database is for a dump. The JSON of an export has the database in its table names")
-			}
-			if export, err = readExport(data, t.schemaPath); err != nil {
-				return err
-			}
-		}
-	}
-	if t.has("dialect") || t.plan.dialect == "" {
-		if t.plan.dialect = kaizen.DialectPostgres; t.dialect == "mysql" || t.dialect == "mariadb" {
-			t.plan.dialect = kaizen.DialectMySQL
-		}
-	}
-	if export != nil {
-		if t.has("dialect") && export.schema.Dialect != t.plan.dialect {
-			return usageError("the dialect in " + t.schemaPath + " is not the one of --dialect")
-		}
-		t.plan.dialect = export.schema.Dialect
-		if export.named {
-			t.say("kai ticket does not use the sourceId and the name in %s. --source-id and --name choose the target.", t.schemaPath)
-		}
-	}
-	fallback, system := "public", postgresSystemSchemas
-	if t.plan.mysql() {
-		fallback, system = t.database, introspect.MySQLSystemSchemas
-	} else if t.database != "" {
-		return usageError("--database is for a MySQL or MariaDB dump. Pass --dialect mysql or --dialect mariadb")
-	}
-	if t.mode2 {
-		if err := t.openDSN(t.plan.mysql()); err != nil {
-			return err
-		}
-		if t.plan.mysql() {
-			fallback = t.db.name
-		}
-	}
-
-	var schemas []string
-	wanted := make(map[string]bool)
-	switch {
-	case t.tables != "":
-		var err error
-		if schemas, wanted, err = schemaSelection(t.tables, true, fallback, system); err != nil {
-			return err
-		}
-	case len(t.plan.tables) > 0:
-		for _, table := range t.plan.tables {
-			wanted[table] = true
-			if schema, _, _ := strings.Cut(table, "."); !slices.Contains(schemas, schema) {
-				schemas = append(schemas, schema)
-			}
-		}
-	case t.mode2 && fallback == "":
-		return usageError("name a database in the DSN, or --tables database.table")
-	default:
-		schemas = []string{fallback}
-	}
-	if t.mode2 {
-		// schemaSelection has checked --tables, but not a DSN or a saved setup.
-		for _, schema := range schemas {
-			if checkSchema(schema, system) != nil {
-				return usageError("kai ticket reads a database with a plain name that is not a system database such as mysql or information_schema. Name yours in the DSN, or pass --tables database.table")
-			}
-		}
-	}
-	if t.sharedTables != "" {
-		_, shared, err := schemaSelection(t.sharedTables, true, fallback, system)
-		if err != nil {
-			return err
-		}
-		t.plan.shared = slices.Sorted(maps.Keys(shared))
-	}
-
-	var notes introspect.DDLNotes
-	var err error
-	switch {
-	case t.mode2:
-		if err = t.db.connect(t.ctx); err != nil {
-			return err
-		}
-		if t.plan.mysql() {
-			t.plan.schema, err = introspect.MySQL(t.ctx, t.db.DB, schemas, wanted)
-		} else {
-			t.plan.schema, err = introspect.Postgres(t.ctx, t.db.DB, schemas, wanted)
-		}
-	case export != nil:
-		t.plan.schema, err = introspect.Select(export.schema.tables(), wanted)
-	case t.plan.mysql():
-		t.plan.schema, notes, err = introspect.MySQLDDL(data, t.database, wanted)
-	default:
-		t.plan.schema, notes, err = introspect.PostgresDDL(data, wanted)
-	}
+	notes, export, err := t.readTables()
 	if err != nil {
-		return t.schemaError(err)
+		return schemaError(err, t.schemaPath)
 	}
 	if err := t.preflight(notes); err != nil {
 		return err
@@ -794,7 +720,132 @@ func (t *ticket) readSchema() error {
 	return nil
 }
 
-func (t *ticket) schemaError(err error) error {
+// readTables sets the dialect and the tables of the plan from the schema input,
+// and the shared tables from their flag.
+func (t *ticket) readTables() (notes introspect.DDLNotes, export *ticketExport, err error) {
+	fail := func(err error) (introspect.DDLNotes, *ticketExport, error) { return introspect.DDLNotes{}, nil, err }
+	var data []byte
+	if !t.mode2 {
+		if data, err = readSchemaFile(t.schemaFlag(), t.schemaPath); err != nil {
+			return fail(err)
+		}
+		if t.flags.Lookup("schema") != nil && bytes.HasPrefix(bytes.TrimLeft(data, " \t\r\n"), []byte("{")) {
+			if t.database != "" {
+				return fail(usageError("--database is for a dump. The JSON of an export has the database in its table names"))
+			}
+			if export, err = readExport(data, t.schemaPath); err != nil {
+				return fail(err)
+			}
+		}
+	}
+	if t.has("dialect") || t.plan.dialect == "" {
+		if t.plan.dialect = kaizen.DialectPostgres; t.dialect == "mysql" || t.dialect == "mariadb" {
+			t.plan.dialect = kaizen.DialectMySQL
+		}
+	}
+	if export != nil {
+		if t.has("dialect") && export.schema.Dialect != t.plan.dialect {
+			return fail(usageError("the dialect in " + t.schemaPath + " is not the one of --dialect"))
+		}
+		t.plan.dialect = export.schema.Dialect
+		if export.named {
+			t.say("kai ticket does not use the sourceId and the name in %s. --source-id and --name choose the target.", t.schemaPath)
+		}
+	}
+	fallback, system := "public", postgresSystemSchemas
+	if t.plan.mysql() {
+		fallback, system = t.database, introspect.MySQLSystemSchemas
+	} else if t.database != "" {
+		return fail(usageError("--database is for a MySQL or MariaDB dump. Pass --dialect mysql or --dialect mariadb"))
+	}
+	if t.mode2 {
+		if err := t.openDSN(t.plan.mysql()); err != nil {
+			return fail(err)
+		}
+		if t.plan.mysql() {
+			fallback = t.db.name
+		}
+	}
+
+	var schemas []string
+	wanted := make(map[string]bool)
+	switch {
+	case t.tables != "", t.schemas != "":
+		list := cmp.Or(t.tables, t.schemas)
+		if schemas, wanted, err = schemaSelection(list, t.tables != "", fallback, system); err != nil {
+			return fail(err)
+		}
+	case len(t.plan.tables) > 0:
+		for _, table := range t.plan.tables {
+			wanted[table] = true
+			if schema, _, _ := strings.Cut(table, "."); !slices.Contains(schemas, schema) {
+				schemas = append(schemas, schema)
+			}
+		}
+	case t.mode2 && fallback == "":
+		return fail(usageError("name a database in the DSN, or --tables database.table"))
+	default:
+		schemas = []string{fallback}
+	}
+	if t.mode2 {
+		// schemaSelection has checked --tables, but not a DSN or a saved setup.
+		for _, schema := range schemas {
+			if checkSchema(schema, system) != nil {
+				return fail(usageError(t.who() + " reads a database with a plain name that is not a system database such as mysql or information_schema. Name yours in the DSN, or pass --tables database.table"))
+			}
+		}
+	}
+	if t.sharedTables != "" {
+		_, shared, err := schemaSelection(t.sharedTables, true, fallback, system)
+		if err != nil {
+			return fail(err)
+		}
+		t.plan.shared = slices.Sorted(maps.Keys(shared))
+	}
+
+	switch {
+	case t.mode2:
+		if err = t.db.connect(t.ctx); err != nil {
+			return fail(err)
+		}
+		switch {
+		case t.plan.mysql():
+			t.plan.schema, err = introspect.MySQL(t.ctx, t.db.DB, schemas, wanted)
+		case t.facts:
+			t.plan.schema, err = introspect.PostgresWithFacts(t.ctx, t.db.DB, schemas, wanted)
+		default:
+			t.plan.schema, err = introspect.Postgres(t.ctx, t.db.DB, schemas, wanted)
+		}
+	case export != nil:
+		t.plan.schema, err = introspect.Select(export.schema.tables(), wanted)
+	case t.plan.mysql():
+		t.plan.schema, notes, err = introspect.MySQLDDL(data, t.database, wanted)
+	default:
+		t.plan.schema, notes, err = introspect.PostgresDDL(data, wanted)
+	}
+	if err == nil && t.schemas != "" && !t.mode2 {
+		t.plan.schema = slices.DeleteFunc(t.plan.schema, func(table kaizen.AkumaTable) bool {
+			schema, _, _ := strings.Cut(table.Name, ".")
+			return !slices.Contains(schemas, schema)
+		})
+		if len(t.plan.schema) == 0 {
+			return fail(usageError("the file has no table in the schemas of --schemas"))
+		}
+	}
+	return notes, export, err
+}
+
+// schemaFlag is the flag that names the schema file of this command.
+func (t *ticket) schemaFlag() string {
+	if t.flags.Lookup("schema") != nil {
+		return "--schema"
+	}
+	return "--ddl"
+}
+
+// schemaError sorts an error of a schema reader. file is how the message names a
+// schema file, and it is empty for a database.
+func schemaError(err error, file string) error {
 	var missing *introspect.MissingTablesError
 	var ddl *introspect.DDLError
 	var limit introspect.LimitError
@@ -809,26 +860,26 @@ func (t *ticket) schemaError(err error) error {
 		}
 		return usageError(missing.Error() + ". Names are exact: " + strings.Join(names, ", "))
 	case errors.As(err, &ddl):
-		return usageError(ddl.Describe(t.schemaPath))
-	case errors.As(err, &limit), !t.mode2:
+		return usageError(ddl.Describe(file))
+	case errors.As(err, &limit), file != "":
 		return usageError(err.Error())
 	}
 	return err // the database could not be read
 }
 
-func readSchemaFile(name string) ([]byte, error) {
+func readSchemaFile(flag, name string) ([]byte, error) {
 	f, err := os.Open(name)
 	if err != nil {
-		return nil, usageError("cannot read --schema " + name)
+		return nil, usageError("cannot read " + flag + " " + name)
 	}
 	defer f.Close()
 	const limit = 8 << 20
 	data, err := io.ReadAll(io.LimitReader(f, limit+1)) // also from a pipe
 	switch {
 	case err != nil:
-		return nil, usageError("cannot read --schema " + name)
+		return nil, usageError("cannot read " + flag + " " + name)
 	case len(data) > limit:
-		return nil, usageError("--schema " + name + " is larger than 8 MiB")
+		return nil, usageError(flag + " " + name + " is larger than 8 MiB")
 	}
 	return data, nil
 }
@@ -941,6 +992,17 @@ func policyDifference(file map[string]any, policy *kaizen.AkumaTenantPolicyInput
 	return differ
 }
 
+var tenantValueTypes = []string{"text", "uuid", "int64"}
+
+// planError is a refusal of the planner for which kai.policy.yaml has a code.
+// detail is the reason without the flags of kai ticket.
+type planError struct {
+	usageError
+	code, table, detail string
+}
+
+func (e planError) Unwrap() error { return e.usageError }
+
 // preflight applies the checks P1 to P3 to the tables that were read. They need
 // no database and no request.
 func (t *ticket) preflight(notes introspect.DDLNotes) error {
@@ -958,14 +1020,15 @@ func (t *ticket) preflight(notes introspect.DDLNotes) error {
 	folded := make(map[string]string)
 	var types []string
 	var unscoped []string
+	var firstUnscoped string
 	p.tables, p.tenant, p.partitioned = nil, nil, nil
-	supported := []string{"text", "uuid", "int64"}
+	supported := slices.Clone(tenantValueTypes)
 	for _, table := range p.schema {
 		schema, _, _ := strings.Cut(table.Name, ".")
 		if p.mysql() && slices.ContainsFunc(introspect.MySQLSystemSchemas, func(s string) bool { return strings.EqualFold(s, schema) }) {
 			return usageError(table.Name + " is in a system database, which kai ticket never uploads. Exclude it with --tables")
 		}
-		if !config.ValidTicketTable(table.Name) || strings.HasPrefix(strings.ToLower(schema), "pg_") || strings.EqualFold(schema, "information_schema") {
+		if !validPolicyTable(p.dialect, table.Name) {
 			return usageError(table.Name + " cannot be in a tenant policy, which takes schema.table with letters, digits and _ only. Exclude it with --tables")
 		}
 		if p.mysql() {
@@ -990,6 +1053,7 @@ func (t *ticket) preflight(notes introspect.DDLNotes) error {
 				for _, col := range table.Columns {
 					names = append(names, col.Name)
 				}
+				firstUnscoped = cmp.Or(firstUnscoped, table.Name)
 				unscoped = append(unscoped, fmt.Sprintf("%s has no column %s. Its columns are: %s.", table.Name, p.column, strings.Join(names, ", ")))
 			}
 			continue
@@ -997,7 +1061,8 @@ func (t *ticket) preflight(notes introspect.DDLNotes) error {
 		col := table.Columns[i]
 		uploaded[table.Name] = col.Type
 		if shared {
-			return usageError(fmt.Sprintf("%s has the tenant column %s, so it cannot be in --shared-tables", table.Name, col.Name))
+			reason := fmt.Sprintf("%s has the tenant column %s, so it cannot be ", table.Name, col.Name)
+			return planError{usageError(reason + "in --shared-tables"), "policy_shared_has_tenant_column", table.Name, reason + "shared: every tenant would read the rows of every tenant"}
 		}
 		p.tenant = append(p.tenant, table.Name)
 		types = append(types, fmt.Sprintf("%s.%s is %s", table.Name, col.Name, col.Type))
@@ -1011,10 +1076,8 @@ func (t *ticket) preflight(notes introspect.DDLNotes) error {
 		if _, ok := uploaded[name]; ok {
 			continue
 		}
-		for table := range uploaded {
-			if strings.EqualFold(table, name) {
-				return usageError(fmt.Sprintf("--shared-tables names %s, and the schema spells it %s. Names are exact", name, table))
-			}
+		if table := otherCase(uploaded, name); table != "" {
+			return usageError(fmt.Sprintf("--shared-tables names %s, and the schema spells it %s. Names are exact", name, table))
 		}
 		return usageError("the shared table " + name + " is not in the schema that would be uploaded. Correct --shared-tables")
 	}
@@ -1023,7 +1086,8 @@ func (t *ticket) preflight(notes introspect.DDLNotes) error {
 		if n := len(unscoped) - 10; n > 0 {
 			unscoped, more = unscoped[:10], fmt.Sprintf("\nand %d more.", n)
 		}
-		return usageError(strings.Join(unscoped, "\n") + more + "\nList it in --shared-tables only if every tenant may read all of its rows. Otherwise leave it out with --tables.")
+		return planError{usageError(strings.Join(unscoped, "\n") + more + "\nList it in --shared-tables only if every tenant may read all of its rows. Otherwise leave it out with --tables."),
+			"policy_table_unscoped", firstUnscoped, unscoped[0]}
 	}
 	if len(p.tenant) == 0 {
 		return usageError("no table has the tenant column " + p.column)
@@ -1037,15 +1101,27 @@ func (t *ticket) preflight(notes introspect.DDLNotes) error {
 	}
 	switch {
 	case len(supported) == 0:
-		return usageError("the tenant columns do not share a type that Kaizen compares exactly: " + strings.Join(types, ", ") + ". Leave a table out with --tables. --tenant-type cannot change this")
+		reason := "the tenant columns do not share a type that Kaizen compares exactly: " + strings.Join(types, ", ")
+		return planError{usageError(reason + ". Leave a table out with --tables. --tenant-type cannot change this"), "policy_tenant_type_differs", "", reason}
 	case given == "":
 		p.valueType = supported[0] // text before uuid, which only a MySQL varchar supports together
 	case !slices.Contains(supported, given):
-		return usageError(fmt.Sprintf("the tenant type %s does not fit the tenant columns, which support %s: %s", given, strings.Join(supported, " or "), strings.Join(types, ", ")))
+		reason := fmt.Sprintf("the tenant type %s does not fit the tenant columns, which support %s: %s", given, strings.Join(supported, " or "), strings.Join(types, ", "))
+		return planError{usageError(reason), "policy_tenant_type_differs", "", reason}
 	default:
 		p.valueType = given
 	}
 	return nil
+}
+
+// otherCase returns the table of a schema that differs from name only in case.
+func otherCase[T any](tables map[string]T, name string) string {
+	for _, table := range slices.Sorted(maps.Keys(tables)) {
+		if strings.EqualFold(table, name) {
+			return table
+		}
+	}
+	return ""
 }
 
 // checkDatabase reads the facts that the API's proof assumes. db is the pool, or
@@ -1143,6 +1219,17 @@ func (t *ticket) sourceFlags() string {
 	return "with --source-id " + t.target
 }
 
+// resume is the sentence on how to go on with the source of this run. format gets
+// the flags that name it.
+func (t *ticket) resume(format string) string {
+	if t.command.name == "init" {
+		return fmt.Sprintf("To use source %[1]s, run kai ticket with --source-id %[1]s, the same schema and --tenant-col. Or delete it with kai sources delete %[1]s, and run kai init again.", t.target)
+	}
+	return fmt.Sprintf(format, t.sourceFlags())
+}
+
+var saveTicket = config.SaveTicket // a test replaces it
+
 // save writes the setup and trusts it. The server side is complete, so a failure
 // here is a warning. It reports whether a later run can use the setup.
 func (t *ticket) save(ctx context.Context) bool {
@@ -1150,12 +1237,24 @@ func (t *ticket) save(ctx context.Context) bool {
 		t.say("The setup is complete: source %s, policy revision %d. --no-save keeps it off this machine.", t.target, t.revision)
 		return false
 	}
-	file, err := config.SaveTicket(ctx, t.configPath, config.TicketSetup{
+	facts := t.columnFacts
+	if t.verify {
+		facts = t.saved.ColumnFacts // no upload changed it
+	}
+	file, err := saveTicket(ctx, t.configPath, config.TicketSetup{
 		Version: 1, APIOrigin: t.apiOrigin, APIPathSHA256: t.apiPathDigest, SourceID: t.target, Dialect: string(t.plan.dialect),
 		TenantCol: t.plan.column, TenantType: t.plan.valueType, Tables: t.plan.tables, SharedTables: t.plan.shared, RLSSetting: t.plan.rls,
-		SchemaFingerprint: t.plan.fingerprint, PolicyRevision: t.revision,
+		SchemaFingerprint: t.plan.fingerprint, PolicyRevision: t.revision, ColumnFacts: facts,
 	})
 	switch {
+	case errors.Is(err, config.ErrTicketNotSynced):
+		// Trust is for the bytes, which an earlier run can have trusted.
+		if trusted, _ := file.Trusted(); trusted {
+			t.say("Warning: The setup is in %s, but kai could not confirm that the change is on disk (%s). It is already trusted on this machine. If a crash or a power loss brings the previous file back, run kai ticket --verify-setup.", t.configPath, output.ErrnoName(err))
+			return true
+		}
+		t.say("Warning: The setup is in %s, but kai could not confirm that the change is on disk (%s), so it is not trusted on this machine yet. Run kai ticket --verify-setup to check it and trust it.", t.configPath, output.ErrnoName(err))
+		return false
 	case err != nil && t.verify:
 		t.say("Warning: The setup matches the live source, but policy revision %d was not saved here (%v). Run kai ticket --verify-setup again to save it.", t.revision, err)
 		return false
@@ -1164,7 +1263,7 @@ func (t *ticket) save(ctx context.Context) bool {
 		if t.question != "" && t.out != "-" && !t.force {
 			files = fmt.Sprintf(" If this run writes %s, also pass --force or another --out.", t.files.sql)
 		}
-		t.say("Warning: The setup is complete on the server but was not saved here (%v). Run again %s to save it.%s", err, t.sourceFlags(), files)
+		t.say("Warning: The setup is complete on the server but was not saved here (%v). %s%s", err, t.resume("Run again %s to save it."), files)
 		return false
 	}
 	t.say("Saved the setup for source %s in %s.", t.target, t.configPath)

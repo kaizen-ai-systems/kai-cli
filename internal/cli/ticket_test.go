@@ -1,3 +1,5 @@
+//go:build unix && !solaris && !aix
+
 package cli
 
 import (
@@ -12,9 +14,11 @@ import (
 	"regexp"
 	"slices"
 	"strings"
+	"syscall"
 	"testing"
 
 	"github.com/kaizen-ai-systems/kai-cli/internal/config"
+	egress "github.com/kaizen-ai-systems/kai-cli/internal/transport"
 )
 
 const (
@@ -83,7 +87,7 @@ func newAPI(t *testing.T) *fakeAPI {
 		postQuery:  {{body: completedReply(ticketQL, pgScope, pgBound)}},
 	}}
 	t.Chdir(t.TempDir())
-	http.DefaultTransport = transport(a.serve)
+	http.DefaultTransport = egress.New(transport(a.serve), Ledger)
 	return a
 }
 
@@ -96,7 +100,7 @@ func (a *fakeAPI) serve(r *http.Request) (*http.Response, error) {
 	if rest, ok := strings.CutPrefix(path, "/v1/akuma/sources/"); ok {
 		var what string
 		call.source, what, _ = strings.Cut(rest, "/")
-		call.kind = r.Method + " " + map[string]string{"tenant-policy": "policy", "tenant-tokens": "mint"}[what]
+		call.kind = r.Method + " " + map[string]string{"tenant-policy": "policy", "tenant-tokens": "mint", "reporting-contract": "contract", "reporting-contract/validate": "validate"}[what]
 	}
 	if r.Body != nil {
 		data, _ := io.ReadAll(r.Body)
@@ -245,23 +249,6 @@ func (a *fakeAPI) existing(policy policyReply) {
 	a.set(getPolicy, apiReply{body: policy.String()})
 	a.set(postMint, apiReply{body: mintReply(sourceID, policy.revision, "column_scope")})
 }
-
-func interactive(t *testing.T, yes bool) {
-	old := terminalSession
-	t.Cleanup(func() { terminalSession = old })
-	terminalSession = func(*command) bool { return yes }
-}
-
-func writeTicketFile(t *testing.T, name, contents string) string {
-	t.Helper()
-	if err := os.WriteFile(name, []byte(contents), 0600); err != nil {
-		t.Fatal(err)
-	}
-	return name
-}
-
-// packageDir is the directory of this package. newAPI changes to another one.
-var packageDir, _ = os.Getwd()
 
 const ticketQuestion = "active seats by team, monthly, 2026"
 
@@ -787,6 +774,56 @@ func TestTicketVerify(t *testing.T) {
 		contains(t, diag, "the API answered for another source")
 		if trustEntries(t) != 0 {
 			t.Fatal("trusted")
+		}
+	})
+	// A source that changes its dialect between the reads. On MySQL the column
+	// ORG_ID is the policy's org_id, and on PostgreSQL it is another column.
+	t.Run("column in another case", func(t *testing.T) {
+		verify := []string{"ticket", "--verify-setup", "--yes"}
+		for name, tc := range map[string]struct {
+			column string // of the setup
+			third  apiReply
+			code   int
+			reads  []string
+		}{
+			"now PostgreSQL":   {"ORG_ID", apiReply{body: sourcesReply(sourceReply(sourceID, true, false, "postgres"))}, 2, threeReads},
+			"still MySQL":      {"ORG_ID", apiReply{body: sourcesReply(sourceReply(sourceID, true, false, "mysql"))}, 0, threeReads},
+			"third read fails": {"ORG_ID", apiReply{status: 500, body: `{"error":"boom"}`}, 1, threeReads},
+			"the same name":    {"org_id", apiReply{err: errors.New("no third read")}, 0, twoReads},
+		} {
+			t.Run(name, func(t *testing.T) {
+				a := newAPI(t)
+				a.mysqlCreated()
+				if tc.column == "org_id" {
+					if err := os.Remove(config.TicketFilename); err != nil {
+						t.Fatal(err)
+					}
+					writeTicketFile(t, policyFilename, policyYAML("org_id", mysqlTables, nil))
+					runTicket(t, 0, "", mysqlInit...)
+				}
+				file := fileText(t, config.TicketFilename)
+				contains(t, file, `"tenantCol": "`+tc.column+`"`, `"policyRevision": 1`)
+				if err := os.Remove(trustFile()); err != nil {
+					t.Fatal(err)
+				}
+				a.existing(mysqlPolicy("org_id", 9))
+				a.set(getSources, apiReply{body: sourcesReply(sourceReply(sourceID, true, false, "mysql"))}, tc.third)
+				a.reset()
+				out, diag := runTicket(t, tc.code, "", verify...)
+				a.want(tc.reads...)
+				if tc.code != 0 {
+					if trustEntries(t) != 0 || fileText(t, config.TicketFilename) != file || out != "" {
+						t.Fatalf("trusted or changed: %s", out)
+					}
+					if got := strings.Contains(diag, "tenant_column_change: "); got != (tc.code == 2) {
+						t.Fatal(diag)
+					}
+					return
+				}
+				if trustEntries(t) != 1 || fileText(t, config.TicketFilename) != strings.Replace(file, `"policyRevision": 1`, `"policyRevision": 9`, 1) {
+					t.Fatal(fileText(t, config.TicketFilename))
+				}
+			})
 		}
 	})
 	t.Run("new revision, copied file", func(t *testing.T) {
@@ -1379,6 +1416,75 @@ func TestTicketSaveProblems(t *testing.T) {
 	_, diag = runTicket(t, 0, "", setupArgs(t, "--yes")...)
 	contains(t, diag, "the trust record could not be written", "The setup is trusted for this run only.")
 	runTicket(t, 7, "", fastRun...)
+}
+
+// The setup is in its file, and only the directory could not be synced. The
+// warning names the file, a command that works in that state, and whether the
+// bytes are trusted, which they can be from an earlier run.
+func TestTicketSetupNotSynced(t *testing.T) {
+	const (
+		inFile    = "Warning: The setup is in .kai-ticket.json, but kai could not confirm that the change is on disk (EIO)"
+		untrusted = inFile + ", so it is not trusted on this machine yet. Run kai ticket --verify-setup to check it and trust it.\n"
+		trusted   = inFile + ". It is already trusted on this machine. If a crash or a power loss brings the previous file back, run kai ticket --verify-setup.\n"
+	)
+	old := saveTicket
+	t.Cleanup(func() { saveTicket = old })
+	notSynced := func(ctx context.Context, path string, setup config.TicketSetup) (*config.TicketFile, error) {
+		file, err := old(ctx, path, setup)
+		if err != nil {
+			t.Error(err)
+		}
+		return file, fmt.Errorf("%w: %w", config.ErrTicketNotSynced, syscall.EIO)
+	}
+	verify := []string{"ticket", "--verify-setup", "--yes", "--json"}
+	body := func(trusted bool) string {
+		return fmt.Sprintf(`{"sourceId":%q,"policyRevision":9,"verified":true,"trusted":%t}`, sourceID, trusted)
+	}
+
+	a := newAPI(t)
+	saveTicket = notSynced
+	out, diag := runTicket(t, 0, "", setupArgs(t, "--yes")...)
+	contains(t, diag, untrusted)
+	lacks(t, diag, "profile", "not saved", "Run again", "Saved the setup", "already trusted")
+	if out != ticketQL+"\n" {
+		t.Fatal(out)
+	}
+	absent(t, trustFile())
+	first := fileText(t, config.TicketFilename)
+
+	a.existing(livePolicy(9)) // another revision, so this run writes the file too
+	out, diag = runTicket(t, 0, "", verify...)
+	equalJSON(t, out, body(false))
+	contains(t, diag, untrusted)
+	lacks(t, diag, "profile", "not saved here", "already trusted")
+	absent(t, trustFile())
+	runTicket(t, 7, "", fastRun...)
+
+	saveTicket = old
+	runTicket(t, 0, "", verify...)
+	if trustEntries(t) != 1 {
+		t.Fatal("not trusted")
+	}
+
+	// The same bytes again, over a file with the earlier revision.
+	writeTicketFile(t, config.TicketFilename, first)
+	saveTicket = notSynced
+	out, diag = runTicket(t, 0, "", verify...)
+	equalJSON(t, out, body(true))
+	contains(t, diag, trusted)
+	lacks(t, diag, "not trusted", "profile", "not saved")
+	a.reset()
+	runTicket(t, 0, "", fastRun...) // the next run agrees
+	a.want(postMint, postQuery)
+
+	// The same for a setup, which has no such JSON.
+	newAPI(t)
+	saveTicket = old
+	runTicket(t, 0, "", setupArgs(t, "--yes")...)
+	saveTicket = notSynced
+	_, diag = runTicket(t, 0, "", setupArgs(t, "--yes", "--reset")...)
+	contains(t, diag, trusted)
+	lacks(t, diag, "not trusted")
 }
 
 func TestTicketGitNote(t *testing.T) {

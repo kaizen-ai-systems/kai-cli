@@ -12,4 +12,6 @@ var errUnsupported = errors.New("kai configuration is unsupported on " + runtime
 
 func Load() (*Config, error) { return nil, errUnsupported }
 
-func (*Config) update(context.Context, string, *Profile) error { return errUnsupported }
+func (*Config) update(context.Context, string, *Profile, func(fresh *Config, next *Profile) error) error {
+	return errUnsupported
+}

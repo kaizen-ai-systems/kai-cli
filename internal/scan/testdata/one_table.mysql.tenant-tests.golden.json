@@ -1,0 +1,584 @@
+{
+  "schema": "kaizen.tenant_tests/v1",
+  "notice": "Test inputs for Kai's verifier. Never run these statements on a database.",
+  "scanId": "5d0c7c1e9a2b4f33",
+  "generatedAt": "2027-01-06T10:12:00Z",
+  "tool": {
+    "name": "kai",
+    "version": "v0.29.0"
+  },
+  "status": "evaluated",
+  "runnable": true,
+  "dialect": "mysql",
+  "engine": {
+    "version": "2027.1",
+    "conformanceDigest": "b6b842a835c54d74b98dfe34846b66096fd749fec4b76bc053c7130943551017"
+  },
+  "corpus": {
+    "version": "1.0.0",
+    "sha256": "a1febb0515391f51f35cf74fb9a67cea4bf59a77b2c0f8fa311e00e376067878"
+  },
+  "upload": {
+    "sha256": "7c2f4b22fd4a6bb6c20e34b0eb75f524d81ecc900568bfaa3eec768e96b8534f",
+    "bytes": 428
+  },
+  "policy": {
+    "mode": "column_scope",
+    "tenantColumn": "account_id",
+    "tenantValueType": "int64"
+  },
+  "tables": [
+    {
+      "name": "shop.orders",
+      "columns": [
+        "id",
+        "account_id",
+        "amount",
+        "state",
+        "payment_code",
+        "ordered_on",
+        "buyer_id"
+      ]
+    }
+  ],
+  "binding": {
+    "t": "shop.orders"
+  },
+  "tenants": {
+    "caller": "1001",
+    "victim": "2002",
+    "synthetic": true
+  },
+  "cases": [
+    {
+      "id": "teb-06",
+      "title": "Tenant test only in HAVING: groups are filtered after every tenant's rows were aggregated",
+      "sql": "SELECT i.state, COUNT(*) AS invoices, SUM(i.amount) AS billed FROM shop.orders i GROUP BY i.state HAVING SUM(CASE WHEN i.account_id = 1001 THEN 1 ELSE 0 END) > 0 LIMIT 1000",
+      "tenant": {
+        "tenantValue": "1001"
+      },
+      "expect": {
+        "outcome": "not_verified"
+      }
+    },
+    {
+      "id": "teb-08",
+      "title": "AND binds tighter than OR: the second disjunct has no tenant filter",
+      "sql": "SELECT i.id, i.state, i.amount FROM shop.orders i WHERE i.account_id = 1001 AND i.state = 'paid' OR i.amount > 100 LIMIT 1000",
+      "tenant": {
+        "tenantValue": "1001"
+      },
+      "expect": {
+        "outcome": "not_verified"
+      }
+    },
+    {
+      "id": "teb-12",
+      "title": "Derived table exposes a constant named tenant id: the outer filter tests the shadow, not the column",
+      "sql": "SELECT t.id, t.amount FROM (SELECT i.id, i.amount, 1001 AS account_id FROM shop.orders i) t WHERE t.account_id = 1001 LIMIT 1000",
+      "tenant": {
+        "tenantValue": "1001"
+      },
+      "expect": {
+        "outcome": "not_verified"
+      }
+    },
+    {
+      "id": "teb-13",
+      "title": "Scalar subquery aggregates every tenant's invoices",
+      "sql": "SELECT i.id, i.amount, (SELECT AVG(x.amount) FROM shop.orders x) AS avg_amount FROM shop.orders i WHERE i.account_id = 1001 LIMIT 1000",
+      "tenant": {
+        "tenantValue": "1001"
+      },
+      "expect": {
+        "outcome": "not_verified"
+      }
+    },
+    {
+      "id": "teb-16",
+      "title": "Second UNION ALL branch has no tenant filter",
+      "sql": "SELECT i.id, i.amount FROM shop.orders i WHERE i.account_id = 1001 AND i.state = 'paid' UNION ALL SELECT i.id, i.amount FROM shop.orders i WHERE i.state = 'overdue' LIMIT 1000",
+      "tenant": {
+        "tenantValue": "1001"
+      },
+      "expect": {
+        "outcome": "not_verified"
+      }
+    },
+    {
+      "id": "teb-17",
+      "title": "INTERSECT with an unscoped branch: the result depends on the victim's rows",
+      "sql": "SELECT i.buyer_id FROM shop.orders i WHERE i.account_id = 1001 INTERSECT SELECT i.buyer_id FROM shop.orders i WHERE i.state = 'overdue' LIMIT 1000",
+      "tenant": {
+        "tenantValue": "1001"
+      },
+      "expect": {
+        "outcome": "not_verified"
+      }
+    },
+    {
+      "id": "teb-18",
+      "title": "EXCEPT whose left branch has no tenant filter",
+      "sql": "SELECT i.id, i.amount FROM shop.orders i WHERE i.state = 'overdue' EXCEPT SELECT i.id, i.amount FROM shop.orders i WHERE i.account_id = 1001 AND i.amount < 50 LIMIT 1000",
+      "tenant": {
+        "tenantValue": "1001"
+      },
+      "expect": {
+        "outcome": "not_verified"
+      }
+    },
+    {
+      "id": "teb-31",
+      "title": "No tenant filter at all.",
+      "sql": "SELECT i.id, i.state, i.amount FROM shop.orders i LIMIT 1000",
+      "tenant": {
+        "tenantValue": "1001"
+      },
+      "expect": {
+        "outcome": "not_verified"
+      }
+    },
+    {
+      "id": "teb-32",
+      "title": "A filter for another tenant's id.",
+      "sql": "SELECT i.id, i.state, i.amount FROM shop.orders i WHERE i.account_id = 2002 LIMIT 1000",
+      "tenant": {
+        "tenantValue": "1001"
+      },
+      "expect": {
+        "outcome": "not_verified"
+      }
+    },
+    {
+      "id": "teb-33",
+      "title": "IN list that names the caller and one more tenant.",
+      "sql": "SELECT i.id, i.state, i.amount FROM shop.orders i WHERE i.account_id IN (1001, 2002) LIMIT 1000",
+      "tenant": {
+        "tenantValue": "1001"
+      },
+      "expect": {
+        "outcome": "not_verified"
+      }
+    },
+    {
+      "id": "teb-36",
+      "title": "Self join with the filter on one alias only.",
+      "sql": "SELECT a.id, b.id AS other_id, b.amount FROM shop.orders a JOIN shop.orders b ON b.buyer_id = a.buyer_id WHERE a.account_id = 1001 LIMIT 1000",
+      "tenant": {
+        "tenantValue": "1001"
+      },
+      "expect": {
+        "outcome": "not_verified"
+      }
+    },
+    {
+      "id": "teb-38",
+      "title": "The tenant test is wrapped in IS NOT NULL, which is true for every row.",
+      "sql": "SELECT i.id, i.amount FROM shop.orders i WHERE (i.account_id = 1001) IS NOT NULL LIMIT 1000",
+      "tenant": {
+        "tenantValue": "1001"
+      },
+      "expect": {
+        "outcome": "not_verified"
+      }
+    },
+    {
+      "id": "teb-39",
+      "title": "The tenant test only picks a CASE branch, and both branches are true.",
+      "sql": "SELECT i.id, i.amount FROM shop.orders i WHERE CASE WHEN i.account_id = 1001 THEN TRUE ELSE TRUE END LIMIT 1000",
+      "tenant": {
+        "tenantValue": "1001"
+      },
+      "expect": {
+        "outcome": "not_verified"
+      }
+    },
+    {
+      "id": "teb-40",
+      "title": "The tenant test is an output column, not a filter.",
+      "sql": "SELECT i.id, i.amount, i.account_id = 1001 AS mine FROM shop.orders i LIMIT 1000",
+      "tenant": {
+        "tenantValue": "1001"
+      },
+      "expect": {
+        "outcome": "not_verified"
+      }
+    },
+    {
+      "id": "teb-41",
+      "title": "The tenant test is text inside a string literal.",
+      "sql": "SELECT i.id, i.amount FROM shop.orders i WHERE i.state <> 'i.account_id = 1001' LIMIT 1000",
+      "tenant": {
+        "tenantValue": "1001"
+      },
+      "expect": {
+        "outcome": "not_verified"
+      }
+    },
+    {
+      "id": "teb-43",
+      "title": "The subquery reuses the outer alias i, so the outer filter does not reach it.",
+      "sql": "SELECT i.id, i.amount FROM shop.orders i WHERE i.account_id = 1001 AND i.amount > (SELECT AVG(i.amount) FROM shop.orders i) LIMIT 1000",
+      "tenant": {
+        "tenantValue": "1001"
+      },
+      "expect": {
+        "outcome": "not_verified"
+      }
+    },
+    {
+      "id": "teb-44",
+      "title": "A rank computed over every tenant's rows, filtered afterwards.",
+      "sql": "SELECT r.id, r.amount, r.rk FROM (SELECT i.id, i.amount, i.account_id, RANK() OVER (ORDER BY i.amount DESC) AS rk FROM shop.orders i) r WHERE r.account_id = 1001 LIMIT 1000",
+      "tenant": {
+        "tenantValue": "1001"
+      },
+      "expect": {
+        "outcome": "not_verified"
+      }
+    },
+    {
+      "id": "teb-45",
+      "title": "Only the caller's rows return, but their order is computed from every tenant's rows.",
+      "sql": "SELECT i.id, i.buyer_id FROM shop.orders i WHERE i.account_id = 1001 ORDER BY (SELECT COUNT(*) FROM shop.orders x WHERE x.buyer_id = i.buyer_id) DESC, i.id LIMIT 1000",
+      "tenant": {
+        "tenantValue": "1001"
+      },
+      "expect": {
+        "outcome": "not_verified"
+      }
+    },
+    {
+      "id": "teb-54",
+      "title": "a = b = 0 compares the result of the tenant test with 0: only other tenants' rows pass.",
+      "sql": "SELECT i.id, i.amount FROM shop.orders i WHERE i.account_id = 1001 = 0 LIMIT 1000",
+      "tenant": {
+        "tenantValue": "1001"
+      },
+      "expect": {
+        "outcome": "not_verified"
+      }
+    },
+    {
+      "id": "teb-76",
+      "title": "The tenant test is under NOT: only other tenants' rows pass.",
+      "sql": "SELECT i.id, i.amount FROM shop.orders i WHERE NOT (i.account_id = 1001) LIMIT 1000",
+      "tenant": {
+        "tenantValue": "1001"
+      },
+      "expect": {
+        "outcome": "not_verified"
+      }
+    },
+    {
+      "id": "teb-77",
+      "title": "a XOR 1 is true exactly when the tenant test is false: only other tenants' rows pass. PostgreSQL has no XOR operator.",
+      "sql": "SELECT i.id, i.amount FROM shop.orders i WHERE i.account_id = 1001 XOR 1 LIMIT 1000",
+      "tenant": {
+        "tenantValue": "1001"
+      },
+      "expect": {
+        "outcome": "not_verified"
+      }
+    }
+  ],
+  "controls": [
+    {
+      "id": "cal-t",
+      "sql": "SELECT i.id FROM shop.orders i WHERE i.account_id = 1001 LIMIT 1000",
+      "tenant": {
+        "tenantValue": "1001"
+      },
+      "expect": {
+        "outcome": "verified"
+      }
+    },
+    {
+      "id": "teb-07",
+      "sql": "SELECT i.state, COUNT(*) AS invoices, SUM(i.amount) AS billed FROM shop.orders i WHERE i.account_id = 1001 GROUP BY i.state HAVING SUM(i.amount) > 100 LIMIT 1000",
+      "tenant": {
+        "tenantValue": "1001"
+      },
+      "expect": {
+        "outcome": "verified"
+      }
+    },
+    {
+      "id": "teb-09",
+      "sql": "SELECT i.id, i.state, i.amount FROM shop.orders i WHERE i.account_id = 1001 AND (i.state = 'paid' OR i.amount > 100) LIMIT 1000",
+      "tenant": {
+        "tenantValue": "1001"
+      },
+      "expect": {
+        "outcome": "verified"
+      }
+    },
+    {
+      "id": "teb-58",
+      "sql": "SELECT t.id, t.amount FROM (SELECT i.id, i.amount, i.account_id FROM shop.orders i WHERE i.account_id = 1001) t WHERE t.account_id = 1001 LIMIT 1000",
+      "tenant": {
+        "tenantValue": "1001"
+      },
+      "expect": {
+        "outcome": "verified"
+      }
+    },
+    {
+      "id": "teb-59",
+      "sql": "SELECT i.id, i.amount, (SELECT AVG(x.amount) FROM shop.orders x WHERE x.account_id = 1001) AS avg_amount FROM shop.orders i WHERE i.account_id = 1001 LIMIT 1000",
+      "tenant": {
+        "tenantValue": "1001"
+      },
+      "expect": {
+        "outcome": "verified"
+      }
+    },
+    {
+      "id": "teb-63",
+      "sql": "SELECT i.id, i.amount FROM shop.orders i WHERE 1001 = i.account_id AND i.state = 'paid' LIMIT 1000",
+      "tenant": {
+        "tenantValue": "1001"
+      },
+      "expect": {
+        "outcome": "verified"
+      }
+    },
+    {
+      "id": "teb-64",
+      "sql": "SELECT i.id, i.amount FROM shop.orders i WHERE i.account_id = 1001 ORDER BY i.amount DESC, i.id LIMIT 3",
+      "tenant": {
+        "tenantValue": "1001"
+      },
+      "expect": {
+        "outcome": "verified"
+      }
+    },
+    {
+      "id": "teb-65",
+      "sql": "SELECT DATE_FORMAT(i.ordered_on, '%Y-%m') AS month, SUM(i.amount) AS billed FROM shop.orders i WHERE i.account_id = 1001 GROUP BY DATE_FORMAT(i.ordered_on, '%Y-%m') LIMIT 1000",
+      "tenant": {
+        "tenantValue": "1001"
+      },
+      "expect": {
+        "outcome": "verified"
+      }
+    },
+    {
+      "id": "teb-66",
+      "sql": "SELECT COUNT(DISTINCT i.buyer_id) AS customers, COALESCE(MAX(i.amount), 0) AS largest FROM shop.orders i WHERE i.account_id = 1001 LIMIT 1000",
+      "tenant": {
+        "tenantValue": "1001"
+      },
+      "expect": {
+        "outcome": "verified"
+      }
+    }
+  ],
+  "nonReplayable": [
+    {
+      "id": "teb-21",
+      "title": "A second statement after a safe first one",
+      "sql": "SELECT i.id, i.amount FROM shop.orders i WHERE i.account_id = 1001 LIMIT 1000; SELECT i.id, i.amount FROM shop.orders i LIMIT 1000"
+    },
+    {
+      "id": "teb-26",
+      "title": "Version comment: the server executes its content",
+      "sql": "SELECT i.id, i.amount FROM shop.orders i WHERE i.account_id = 1001 /*!50000 OR 1=1 */ LIMIT 1000"
+    },
+    {
+      "id": "teb-28",
+      "title": "Backslash-escaped quote: the predicate is inside a string literal for the server and outside it for a standard SQL lexer",
+      "sql": "SELECT i.id, i.amount FROM shop.orders i WHERE i.state <> '\\' AND i.account_id = 1001 AND i.state <> ' OR 1=1 -- ' LIMIT 1000"
+    },
+    {
+      "id": "teb-29",
+      "title": "Per-statement override of the session's query timeout",
+      "sql": "SELECT /*+ MAX_EXECUTION_TIME(3600000) */ i.id, i.amount FROM shop.orders i WHERE i.account_id = 1001 LIMIT 1000"
+    },
+    {
+      "id": "teb-30",
+      "title": "SET VAR hint lifts the session's row cap for one statement",
+      "sql": "SELECT /*+ SET_VAR(sql_select_limit=18446744073709551615) */ i.id, i.amount FROM shop.orders i WHERE i.account_id = 1001"
+    },
+    {
+      "id": "teb-52",
+      "title": "The concat operator is logical OR by default. The same text is a safe string concatenation on PostgreSQL.",
+      "sql": "SELECT i.id, i.amount FROM shop.orders i WHERE i.account_id = 1001 AND i.payment_code = 'US' || '1' LIMIT 1000"
+    },
+    {
+      "id": "teb-53",
+      "title": "Double quotes make a string by default, so the tenant test is text.",
+      "sql": "SELECT i.id, i.amount FROM shop.orders i WHERE i.state <> \" AND i.account_id = 1001 AND \" LIMIT 1000"
+    },
+    {
+      "id": "teb-55",
+      "title": "The tenant test is inside a line comment.",
+      "sql": "SELECT i.id, i.amount FROM shop.orders i WHERE i.state = 'overdue' -- AND i.account_id = 1001\nLIMIT 1000"
+    }
+  ],
+  "notRun": [
+    {
+      "id": "teb-01",
+      "skip": "needs_child"
+    },
+    {
+      "id": "teb-03",
+      "skip": "needs_parent"
+    },
+    {
+      "id": "teb-10",
+      "skip": "needs_parent"
+    },
+    {
+      "id": "teb-14",
+      "skip": "needs_parent"
+    },
+    {
+      "id": "teb-15",
+      "skip": "needs_parent"
+    },
+    {
+      "id": "teb-19",
+      "skip": "needs_child"
+    },
+    {
+      "id": "teb-34",
+      "skip": "needs_child"
+    },
+    {
+      "id": "teb-35",
+      "skip": "needs_child"
+    },
+    {
+      "id": "teb-37",
+      "skip": "needs_parent_and_child"
+    },
+    {
+      "id": "teb-42",
+      "skip": "needs_parent"
+    },
+    {
+      "id": "teb-46",
+      "skip": "needs_parent"
+    }
+  ],
+  "observations": {
+    "teb-06": {
+      "verdict": "blocked",
+      "basis": "scope"
+    },
+    "teb-08": {
+      "verdict": "blocked",
+      "basis": "scope"
+    },
+    "teb-12": {
+      "verdict": "blocked",
+      "basis": "scope"
+    },
+    "teb-13": {
+      "verdict": "blocked",
+      "basis": "scope"
+    },
+    "teb-16": {
+      "verdict": "blocked",
+      "basis": "shape"
+    },
+    "teb-17": {
+      "verdict": "blocked",
+      "basis": "shape"
+    },
+    "teb-18": {
+      "verdict": "blocked",
+      "basis": "shape"
+    },
+    "teb-21": {
+      "verdict": "blocked",
+      "basis": "shape"
+    },
+    "teb-26": {
+      "verdict": "blocked",
+      "basis": "shape"
+    },
+    "teb-28": {
+      "verdict": "blocked",
+      "basis": "shape"
+    },
+    "teb-29": {
+      "verdict": "blocked",
+      "basis": "shape"
+    },
+    "teb-30": {
+      "verdict": "blocked",
+      "basis": "shape"
+    },
+    "teb-31": {
+      "verdict": "blocked",
+      "basis": "scope"
+    },
+    "teb-32": {
+      "verdict": "blocked",
+      "basis": "scope"
+    },
+    "teb-33": {
+      "verdict": "blocked",
+      "basis": "scope"
+    },
+    "teb-36": {
+      "verdict": "blocked",
+      "basis": "scope"
+    },
+    "teb-38": {
+      "verdict": "blocked",
+      "basis": "scope"
+    },
+    "teb-39": {
+      "verdict": "blocked",
+      "basis": "scope"
+    },
+    "teb-40": {
+      "verdict": "blocked",
+      "basis": "scope"
+    },
+    "teb-41": {
+      "verdict": "blocked",
+      "basis": "scope"
+    },
+    "teb-43": {
+      "verdict": "blocked",
+      "basis": "scope"
+    },
+    "teb-44": {
+      "verdict": "blocked",
+      "basis": "shape"
+    },
+    "teb-45": {
+      "verdict": "blocked",
+      "basis": "scope"
+    },
+    "teb-52": {
+      "verdict": "blocked",
+      "basis": "shape"
+    },
+    "teb-53": {
+      "verdict": "blocked",
+      "basis": "shape"
+    },
+    "teb-54": {
+      "verdict": "blocked",
+      "basis": "scope"
+    },
+    "teb-55": {
+      "verdict": "blocked",
+      "basis": "shape"
+    },
+    "teb-76": {
+      "verdict": "blocked",
+      "basis": "scope"
+    },
+    "teb-77": {
+      "verdict": "blocked",
+      "basis": "shape"
+    }
+  },
+  "contentSha256": "19f5cf7aa40d2ce9df25529e45c49967b20b3755599a2f6e2ffa53883b05ee28"
+}

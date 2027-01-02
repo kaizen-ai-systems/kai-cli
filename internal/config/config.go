@@ -10,6 +10,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"maps"
 	"os"
 	"path/filepath"
 	"syscall"
@@ -136,6 +137,7 @@ func read(root *os.Root) (*Config, error) {
 	if !json.Valid(data) || dec.Decode(&c) != nil || c == nil || c.Profiles == nil {
 		return nil, fmt.Errorf("invalid kai config in %s", f.Name())
 	}
+	c.data = data
 	return c, nil
 }
 
@@ -166,8 +168,13 @@ func lockFile(ctx context.Context, root *os.Root, name string) (*os.File, error)
 }
 
 // Reload under the lock, as another invocation may have saved profiles while
-// this one waited for input.
-func (c *Config) update(ctx context.Context, name string, p *Profile) error {
+// this one waited for input. check sees what the file has now and the profile
+// that is about to replace the one in it, which it may change. Its error stops
+// the update.
+//
+// Afterwards c is what the file has. With ErrNotSynced it is the file that was
+// replaced, because a crash can bring that one back.
+func (c *Config) update(ctx context.Context, name string, p *Profile, check func(fresh *Config, next *Profile) error) error {
 	dir := filepath.Dir(c.path)
 	if err := os.MkdirAll(dir, 0700); err != nil {
 		return err
@@ -189,6 +196,7 @@ func (c *Config) update(ctx context.Context, name string, p *Profile) error {
 	if err != nil {
 		return err
 	}
+	replaced := &Config{ActiveProfile: fresh.ActiveProfile, Profiles: maps.Clone(fresh.Profiles), data: fresh.data}
 	if p == nil {
 		if _, ok := fresh.Profiles[name]; !ok {
 			return ErrProfileNotFound
@@ -201,16 +209,25 @@ func (c *Config) update(ctx context.Context, name string, p *Profile) error {
 		if p.BaseURL == "" {
 			p.BaseURL = fresh.Profiles[name].BaseURL
 		}
+		if check != nil {
+			if err := check(fresh, p); err != nil {
+				return err
+			}
+		}
 		fresh.ActiveProfile = name
 		fresh.Profiles[name] = *p
 	}
-	if err := fresh.save(ctx, root); err != nil {
+	fresh.data = nil // which save replaces
+	err = fresh.save(ctx, root)
+	if errors.Is(err, ErrNotSynced) {
+		fresh = replaced
+	} else if err != nil {
 		return err
 	}
 	c.mu.Lock()
-	c.ActiveProfile, c.Profiles = fresh.ActiveProfile, fresh.Profiles
+	c.ActiveProfile, c.Profiles, c.data = fresh.ActiveProfile, fresh.Profiles, fresh.data
 	c.mu.Unlock()
-	return nil
+	return err
 }
 
 func (c *Config) save(ctx context.Context, root *os.Root) error {
@@ -218,10 +235,45 @@ func (c *Config) save(ctx context.Context, root *os.Root) error {
 	if err != nil {
 		return err
 	}
-	return replace(ctx, root, filename, append(data, '\n'))
+	return nameFile(ErrNotSynced, replace(ctx, root, filename, append(data, '\n')))
+}
+
+// Tests replace these calls to make one step fail, or to act between two steps.
+var (
+	writeFile  = (*os.File).Write
+	syncFile   = (*os.File).Sync
+	renameFile = (*os.Root).Rename
+	syncDir    = (*os.File).Sync
+)
+
+// errDirNotSynced is the error of replace after the rename. It names no file:
+// replace also writes the setup and the trust record of kai ticket, and each
+// caller says which file it is.
+type errDirNotSynced struct{ cause error }
+
+func (e errDirNotSynced) Error() string {
+	return "the file was replaced, but its directory could not be synced: " + e.cause.Error()
+}
+
+func (e errDirNotSynced) Unwrap() error { return e.cause }
+
+// nameFile turns errDirNotSynced into named, which says which file was replaced,
+// and keeps the cause. It leaves every other error as it is.
+func nameFile(named, err error) error {
+	var notSynced errDirNotSynced
+	if !errors.As(err, &notSynced) {
+		return err
+	}
+	return fmt.Errorf("%w: %w", named, notSynced.cause)
 }
 
 // replace writes a complete private file and renames it into place.
+//
+// The one read of ctx, just before the rename, decides what a cancellation
+// does. Cancelled at that read: the old file stays, complete, and nothing is
+// saved. Not cancelled at that read: the rename runs whatever happens to ctx
+// afterwards. An error after the rename is errDirNotSynced, and every other
+// error means that the old file is in place.
 func replace(ctx context.Context, root *os.Root, name string, data []byte) error {
 	tmp := ".kai-" + rand.Text()
 	f, err := createPrivate(root, tmp)
@@ -229,8 +281,8 @@ func replace(ctx context.Context, root *os.Root, name string, data []byte) error
 		return err
 	}
 	defer root.Remove(tmp)
-	if _, err = f.Write(data); err == nil {
-		err = f.Sync()
+	if _, err = writeFile(f, data); err == nil {
+		err = syncFile(f)
 	}
 	closeErr := f.Close()
 	if err != nil {
@@ -247,13 +299,13 @@ func replace(ctx context.Context, root *os.Root, name string, data []byte) error
 	if err := ctx.Err(); err != nil {
 		return err
 	}
-	if err := root.Rename(tmp, name); err != nil {
+	if err := renameFile(root, tmp, name); err != nil {
 		return err
 	}
 	// Some filesystems support atomic rename but cannot sync directories.
-	err = dir.Sync()
-	if errors.Is(err, syscall.EINVAL) || errors.Is(err, syscall.ENOTSUP) {
+	err = syncDir(dir)
+	if err == nil || errors.Is(err, syscall.EINVAL) || errors.Is(err, syscall.ENOTSUP) {
 		return nil
 	}
-	return err
+	return errDirNotSynced{err}
 }

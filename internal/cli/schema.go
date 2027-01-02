@@ -85,7 +85,7 @@ func (c *command) schemaExport(args []string) (any, error) {
 	f.StringVar(&req.SourceID, "source-id", "", "existing manual source UUID to update")
 	f.StringVar(&tables, "tables", "", "comma-separated tables (bare names use public, or the MySQL DSN's database)")
 	f.StringVar(&schemas, "schemas", "", "comma-separated schemas instead of --tables (default public, or the MySQL DSN's database)")
-	f.BoolVar(&c.schemaDryRun, "dry-run", false, "print the request locally without uploading")
+	f.BoolVar(&c.offline, "dry-run", false, "print the request locally without uploading")
 	if err := c.parse(args, 0); err != nil {
 		return nil, err
 	}
@@ -126,30 +126,11 @@ func (c *command) schemaExport(args []string) (any, error) {
 	}
 
 	if req.Dialect == kaizen.DialectMySQL {
-		cfg, err := introspect.MySQLConfig(dsn)
+		db, names, wanted, err := c.mysqlSource(dsn, list)
 		if err != nil {
 			return nil, err
-		}
-		if cfg.Passwd != "" {
-			c.diag.Secrets = append(c.diag.Secrets, cfg.Passwd)
-		}
-		if c.has("tables") || c.has("schemas") {
-			names, wanted, err = schemaSelection(list, c.has("tables"), cfg.DBName, introspect.MySQLSystemSchemas)
-		} else if cfg.DBName == "" {
-			err = usageError("name a database in the DSN, --schemas or --tables database.table")
-		} else {
-			// The DSN names one database, never a list.
-			names, err = []string{cfg.DBName}, checkSchema(cfg.DBName, introspect.MySQLSystemSchemas)
-		}
-		if err != nil {
-			return nil, err
-		}
-		db, err := openMySQL(cfg)
-		if err != nil {
-			return nil, errors.New("cannot open MySQL connection. Check the DSN")
 		}
 		defer db.Close()
-		db.SetMaxOpenConns(1)
 		if req.Tables, err = introspect.MySQL(c.ctx, db, names, wanted); err != nil {
 			return nil, err
 		}
@@ -170,7 +151,7 @@ func (c *command) schemaExport(args []string) (any, error) {
 	if len(data) > 500<<10 {
 		return nil, errors.New("schema exceeds 500 KiB. Narrow the export with --tables")
 	}
-	if c.schemaDryRun {
+	if c.offline {
 		c.json = true
 		return req, nil
 	}
@@ -189,6 +170,34 @@ func (c *command) schemaExport(args []string) (any, error) {
 		}
 	}
 	return fmt.Sprintf("sourceId %s  name %s  tables %d\nNext: kai tenant-policy set %s --file policy.json", resp.SourceID, name, len(req.Tables), resp.SourceID), nil
+}
+
+// mysqlSource opens the database of a DSN. list is the value of --tables or
+// --schemas, or empty for the database that the DSN names.
+func (c *command) mysqlSource(dsn, list string) (db *sql.DB, names []string, wanted map[string]bool, err error) {
+	cfg, err := introspect.MySQLConfig(dsn)
+	if err != nil {
+		return nil, nil, nil, err
+	}
+	if cfg.Passwd != "" {
+		c.diag.Secrets = append(c.diag.Secrets, cfg.Passwd)
+	}
+	if c.has("tables") || c.has("schemas") {
+		names, wanted, err = schemaSelection(list, c.has("tables"), cfg.DBName, introspect.MySQLSystemSchemas)
+	} else if cfg.DBName == "" {
+		err = usageError("name a database in the DSN, --schemas or --tables database.table")
+	} else {
+		// The DSN names one database, never a list.
+		names, err = []string{cfg.DBName}, checkSchema(cfg.DBName, introspect.MySQLSystemSchemas)
+	}
+	if err != nil {
+		return nil, nil, nil, err
+	}
+	if db, err = openMySQL(cfg); err != nil {
+		return nil, nil, nil, errors.New("cannot open MySQL connection. Check the DSN")
+	}
+	db.SetMaxOpenConns(1)
+	return db, names, wanted, nil
 }
 
 var postgresSystemSchemas = []string{"pg_catalog", "information_schema"}

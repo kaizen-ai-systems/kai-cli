@@ -1,6 +1,8 @@
 package introspect
 
 import (
+	"cmp"
+	"regexp"
 	"slices"
 	"strings"
 	"unicode"
@@ -123,23 +125,32 @@ func mysqlView(c *cursor) bool {
 	if v.take("algorithm") && (!v.takeSymbol("=") || !v.next().name()) {
 		return false
 	}
-	if v.take("definer") {
-		if !v.takeSymbol("=") {
-			return false
-		}
-		if user := v.next(); !user.name() && user.kind != textToken {
-			return false
-		}
-		if v.takeSymbol("@") {
-			v.next()
-		} else {
-			v.group() // CURRENT_USER()
-		}
+	if !mysqlDefiner(&v) {
+		return false
 	}
 	if v.take("sql security") {
 		v.next()
 	}
 	return v.take("view")
+}
+
+// mysqlDefiner consumes DEFINER = user, if it is there.
+func mysqlDefiner(v *cursor) bool {
+	if !v.take("definer") {
+		return true
+	}
+	if !v.takeSymbol("=") {
+		return false
+	}
+	if user := v.next(); !user.name() && user.kind != textToken {
+		return false
+	}
+	if v.takeSymbol("@") {
+		v.next()
+	} else {
+		v.group() // CURRENT_USER()
+	}
+	return true
 }
 
 func (d *ddl) mysqlTable(c *cursor) {
@@ -405,6 +416,49 @@ func mysqlValue(c *cursor) bool {
 		return true
 	}
 	return false
+}
+
+// mysqlDefinition is what kai check compares of a column: the type, which is empty when
+// kai cannot read it, and the character set and the collation that the column names.
+type mysqlDefinition struct{ columnType, characters string }
+
+// underNewDefault is the definition that a column has when its table gets another default
+// character set or collation. The column keeps its own, and a later definition without
+// one takes the new default, so the two are not known to be the same.
+func (d mysqlDefinition) underNewDefault() mysqlDefinition {
+	if strings.Contains(d.columnType, "char") {
+		d.characters = "unknown"
+	}
+	return d
+}
+
+var mysqlInteger = regexp.MustCompile(`^(tinyint|smallint|mediumint|integer|int|bigint|boolean|bool)\b(?:\(\d+\))?(?: signed)?`)
+
+// defined reads the definition after the name of a column. Two spellings of one integer
+// type are one type: the width is only for display.
+func defined(c *cursor) mysqlDefinition {
+	var d mysqlDefinition
+	columnType, ok := mysqlType(c)
+	if !ok || c.at("varying") || c.at("byte") { // CHAR VARYING is a varchar, and CHAR BYTE a binary
+		return d
+	}
+	d.columnType = mysqlInteger.ReplaceAllStringFunc(columnType, func(s string) string {
+		name := mysqlInteger.FindStringSubmatch(s)[1]
+		return cmp.Or(map[string]string{"integer": "int", "bool": "tinyint", "boolean": "tinyint"}[name], name)
+	})
+	for rest := (&cursor{tokens: outside(c.rest())}); !rest.done(); {
+		switch {
+		case rest.take("character set"), rest.take("charset"):
+			d.characters += " charset " + lowerASCII(rest.next().text)
+		case rest.take("collate"):
+			d.characters += " collate " + lowerASCII(rest.next().text)
+		case rest.at("ascii"), rest.at("unicode"), rest.at("binary"):
+			d.characters += " " + lowerASCII(rest.next().text)
+		default:
+			rest.next()
+		}
+	}
+	return d
 }
 
 // mysqlType returns the text of information_schema.columns.column_type.

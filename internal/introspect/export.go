@@ -6,6 +6,7 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"slices"
 	"strings"
 
@@ -13,20 +14,41 @@ import (
 )
 
 // export collects schema.table entries in catalog order, within the limits of
-// one upload. Only addTable admits a table. Everything else about a table that
-// was not admitted is dropped.
+// one upload or of one scan. Only addTable admits a table. Everything else about
+// a table that was not admitted is dropped.
 type export struct {
-	wanted  map[string]bool
-	tables  []kaizen.AkumaTable
-	index   map[string]int
-	columns int
-	folded  map[string]string // unwanted tables by lower-case name
+	wanted      map[string]bool
+	tables      []kaizen.AkumaTable
+	index       map[string]int
+	columns     int
+	foreignKeys int               // that were read, kept or not
+	unfollowed  map[string]int    // Facts.Unfollowed
+	folded      map[string]string // unwanted tables by lower-case name
+
+	maxTables, maxColumns int
+	scan                  *Limits // nil for an upload
 }
 
-// LimitError says that a schema is too large for one upload.
+// newExport has the limits of one upload, or those of a scan.
+func newExport(wanted map[string]bool, scan *Limits) *export {
+	e := &export{wanted: wanted, maxTables: 100, maxColumns: 2000, scan: scan}
+	if scan != nil {
+		e.maxTables, e.maxColumns = scan.Tables, scan.Columns
+	}
+	return e
+}
+
+// LimitError says that a schema is too large for one upload, or for one scan.
 type LimitError string
 
 func (e LimitError) Error() string { return string(e) }
+
+func (e *export) over(limit int, what string) error {
+	if e.scan != nil {
+		return scanLimit(limit, what)
+	}
+	return LimitError(fmt.Sprintf("schema exceeds %d %s. Narrow the export with --tables", limit, what))
+}
 
 // left reports a table that wanted leaves out, and remembers its spelling.
 func (e *export) left(name string) bool {
@@ -45,8 +67,8 @@ func (e *export) addTable(schema, table string) error {
 	if e.left(name) {
 		return nil
 	}
-	if len(e.tables) >= 100 {
-		return LimitError("schema exceeds 100 tables. Narrow the export with --tables")
+	if len(e.tables) >= e.maxTables {
+		return e.over(e.maxTables, "tables")
 	}
 	if e.index == nil {
 		e.index = make(map[string]int)
@@ -90,8 +112,8 @@ func (e *export) addColumn(schema, table string, col kaizen.AkumaColumn) error {
 	if !ok {
 		return nil
 	}
-	if e.columns++; e.columns > 2000 {
-		return LimitError("schema exceeds 2000 columns. Narrow the export with --tables")
+	if e.columns++; e.columns > e.maxColumns {
+		return e.over(e.maxColumns, "columns")
 	}
 	e.tables[i].Columns = append(e.tables[i].Columns, col)
 	return nil
@@ -103,18 +125,40 @@ func (e *export) setPrimaryKey(table string, cols []string) {
 	}
 }
 
-func (e *export) addForeignKey(table string, fk kaizen.AkumaForeignKey) {
+// addForeignKey counts every key of an admitted table, and keeps it when both of its
+// ends are exported. A parent that the selection leaves out does not make a key free.
+func (e *export) addForeignKey(table string, fk kaizen.AkumaForeignKey) error {
 	i, selected := e.index[table]
-	ref, ok := e.index[fk.RefTable]
-	if selected && ok && e.exported(i, fk.Columns) && e.exported(ref, fk.RefColumns) {
+	if !selected {
+		return nil
+	}
+	if ref, ok := e.index[fk.RefTable]; ok && e.exported(i, fk.Columns) && e.exported(ref, fk.RefColumns) {
 		e.tables[i].ForeignKeys = append(e.tables[i].ForeignKeys, fk)
 	}
+	return e.countKey()
+}
+
+// unfollow counts a key that the role cannot follow, and that addForeignKey did not get.
+func (e *export) unfollow(table string) error {
+	if e.unfollowed == nil {
+		e.unfollowed = make(map[string]int)
+	}
+	e.unfollowed[table]++
+	return e.countKey()
+}
+
+// countKey holds the keys that a scan read to its limit.
+func (e *export) countKey() error {
+	if e.foreignKeys++; e.scan != nil && e.foreignKeys > e.scan.ForeignKeys {
+		return e.over(e.scan.ForeignKeys, "foreign keys")
+	}
+	return nil
 }
 
 // Select applies the limits and the rules of an export to tables that were
 // read from a file.
 func Select(src []kaizen.AkumaTable, wanted map[string]bool) ([]kaizen.AkumaTable, error) {
-	out := &export{wanted: wanted}
+	out := newExport(wanted, nil)
 	seen := make(map[string]bool)
 	for _, t := range src {
 		schema, table, ok := strings.Cut(t.Name, ".")
@@ -145,7 +189,9 @@ func Select(src []kaizen.AkumaTable, wanted map[string]bool) ([]kaizen.AkumaTabl
 			out.setPrimaryKey(t.Name, t.PrimaryKey)
 		}
 		for _, fk := range t.ForeignKeys {
-			out.addForeignKey(t.Name, fk)
+			if err := out.addForeignKey(t.Name, fk); err != nil {
+				return nil, err
+			}
 		}
 	}
 	return out.tables, nil

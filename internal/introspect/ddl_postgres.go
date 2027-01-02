@@ -26,6 +26,18 @@ var postgresTypes = func() map[string]bool {
 	return set
 }()
 
+// postgresAliases are other spellings of built-in types. pg_dump prints none of
+// them, so only a scan, which also reads files written by hand, looks here.
+var postgresAliases = map[string]string{
+	"int": "integer", "int4": "integer", "serial": "integer", "serial4": "integer",
+	"int2": "smallint", "smallserial": "smallint", "serial2": "smallint",
+	"int8": "bigint", "bigserial": "bigint", "serial8": "bigint",
+	"decimal": "numeric", "dec": "numeric", "float": "double precision", "float8": "double precision", "float4": "real",
+	"varchar": "character varying", "char": "character", "bool": "boolean",
+	"timestamp": "timestamp without time zone", "timestamptz": "timestamp with time zone",
+	"time": "time without time zone", "timetz": "time with time zone",
+}
+
 // PostgresDDL reads the output of pg_dump --schema-only. Tables come back in
 // the order of the file, restricted to wanted when nonempty.
 func PostgresDDL(src []byte, wanted map[string]bool) ([]kaizen.AkumaTable, DDLNotes, error) {
@@ -74,6 +86,10 @@ func (d *ddl) postgresStatement(c *cursor) {
 		d.postgresForeign(c)
 	case c.at("alter table"):
 		d.postgresAlter(c)
+	case d.scan != nil && (c.at("create view") || c.at("create or replace view") || c.at("create materialized view")):
+		d.postgresView(c)
+	case d.scan != nil && (c.at("create policy") || c.at("drop policy")):
+		d.postgresPolicy(c)
 	case !d.skippable(c):
 		c.i = 0
 		unsupported("statement")
@@ -194,6 +210,61 @@ func (d *ddl) postgresForeign(c *cursor) {
 	d.foreign = append(d.foreign, ddlForeign{name, line})
 }
 
+// postgresView keeps the name of a view and its security_invoker option. It does
+// not read the query, so it does not know which tables the view selects from.
+func (d *ddl) postgresView(c *cursor) {
+	var view View
+	if c.take("create materialized view") {
+		view.Materialized = true
+		c.take("if not exists")
+	} else if !c.take("create or replace view") {
+		c.take("create view")
+	}
+	var ok bool
+	if view.Name, ok = d.relation(c); !ok {
+		d.refuse(ddlProblem{line: c.line(), class: "view name", keywords: keywords(c.rest()), remedy: remedyDump})
+		return
+	}
+	c.group() // the column names, if any
+	if c.take("with") {
+		options, _ := c.group()
+		for _, tokens := range commas(options) {
+			option := &cursor{tokens: tokens}
+			if !option.take("security_invoker") {
+				continue
+			}
+			value := lowerASCII(option.peek(1).text)
+			view.Invoker = option.done() || option.takeSymbol("=") && (value == "true" || value == "on" || value == "1" || value == "yes")
+		}
+	}
+	d.views[view.Name] = view
+}
+
+// postgresPolicy keeps which policies a table has, and nothing else of them.
+func (d *ddl) postgresPolicy(c *cursor) {
+	drop := c.take("drop policy")
+	if drop {
+		c.take("if exists")
+	} else {
+		c.take("create policy")
+	}
+	name, ok := c.takeName()
+	table := ""
+	if ok = ok && c.take("on"); ok {
+		table, ok = d.relation(c)
+	}
+	switch {
+	case !ok:
+		d.refuse(ddlProblem{line: c.line(), class: "policy name", keywords: keywords(c.rest()), remedy: remedyDump})
+	case drop:
+		delete(d.policies[table], name)
+	case d.policies[table] == nil:
+		d.policies[table] = map[string]bool{name: true}
+	default:
+		d.policies[table][name] = true
+	}
+}
+
 // postgresElement reads one column or constraint. It reports false when the
 // table cannot be read at all.
 func (d *ddl) postgresElement(t *ddlTable, c *cursor) bool {
@@ -249,8 +320,15 @@ func (d *ddl) postgresColumn(t *ddlTable, c *cursor) bool {
 		return refuse("column name")
 	}
 	col := ddlColumn{AkumaColumn: kaizen.AkumaColumn{Name: name, Nullable: true}, line: line}
+	alias := ""
+	if first := c.peek(0); d.scan != nil && first.kind == wordToken && !c.peek(1).symbol(".") {
+		alias = postgresAliases[first.text]
+	}
 	if col.Type, ok = postgresType(c); !ok {
 		return refuse("column type")
+	}
+	if col.Type == "USER-DEFINED" && alias != "" {
+		col.Type = alias
 	}
 	for !c.done() {
 		before := *c
@@ -409,7 +487,17 @@ func (d *ddl) postgresAction(table string, c *cursor) bool {
 		return ok
 	case c.take("owner to"), c.take("cluster on"):
 		return c.next().name() && c.done()
-	case c.take("enable row level security"), c.take("force row level security"):
+	case c.take("enable row level security"):
+		d.rlsEnabled[table] = true
+		return c.done()
+	case c.take("disable row level security"):
+		delete(d.rlsEnabled, table)
+		return c.done()
+	case c.take("force row level security"):
+		d.rlsForced[table] = true
+		return c.done()
+	case c.take("no force row level security"):
+		delete(d.rlsForced, table)
 		return c.done()
 	case c.take("replica identity"):
 		return !c.done()

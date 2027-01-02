@@ -1,3 +1,5 @@
+//go:build unix && !solaris && !aix
+
 // kaizen-gated-suite: postgres_integration mysql_integration
 package cli
 
@@ -254,7 +256,9 @@ func TestLiveTicketMariaDB(t *testing.T) {
 	ticketMySQL(t, dsn, "mariadb")
 }
 
-func ticketMySQL(t *testing.T, dsn, dialect string) {
+// An own database, a handle that takes several statements, and its DSN.
+func mysqlDatabase(t *testing.T, dsn string) (*sql.DB, string) {
+	t.Helper()
 	cfg, err := mysql.ParseDSN(dsn)
 	if err != nil {
 		t.Fatal("cannot read the test DSN")
@@ -280,7 +284,16 @@ func ticketMySQL(t *testing.T, dsn, dialect string) {
 		t.Fatal(err)
 	}
 	t.Log(version)
+	return db, own
+}
+
+func ticketMySQL(t *testing.T, dsn, dialect string) {
+	db, own := mysqlDatabase(t, dsn)
 	ticketExec(t, db, twoTenants)
+	var name string
+	if err := db.QueryRow("SELECT database()").Scan(&name); err != nil {
+		t.Fatal(err)
+	}
 
 	report := strings.ReplaceAll(ticketReport, "public.", name+".")
 	scope := strings.Replace(probeScope, "sql_parser_pg", "sql_parser_mysql", 1)

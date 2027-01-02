@@ -1,3 +1,5 @@
+//go:build unix && !solaris && !aix
+
 package cli
 
 import (
@@ -32,6 +34,8 @@ type ticketDB struct {
 	columns    []string
 	rows       [][]driver.Value
 	err        error // of the reply's SQL
+	begins     int   // with beginErr: the transactions that start before one fails
+	beginErr   error
 	version    string
 	readOnly   []bool
 }
@@ -50,6 +54,9 @@ func (d *ticketDB) Commit() error                                { return nil }
 func (d *ticketDB) Rollback() error                              { return nil }
 func (d *ticketDB) BeginTx(_ context.Context, o driver.TxOptions) (driver.Tx, error) {
 	d.readOnly = append(d.readOnly, o.ReadOnly)
+	if d.beginErr != nil && len(d.readOnly) > d.begins {
+		return nil, d.beginErr
+	}
 	return d, nil
 }
 
@@ -101,6 +108,8 @@ func (d *ticketDB) QueryContext(_ context.Context, q string, args []driver.Named
 			return rows(facts.child)
 		}
 		return rows()
+	case strings.Contains(q, "att.attnotnull"): // the columns with their facts
+		return rows([]driver.Value{"public", d.table, "org_id", d.tenantType, "NO", true, "base", "default", true}, []driver.Value{"public", "users", "org_id", "text", "NO", true, "base", "default", true})
 	case d.mysql && strings.Contains(q, "table_type FROM information_schema.tables"):
 		return rows([]driver.Value{"app", d.table, "BASE TABLE"}, []driver.Value{"app", "users", "BASE TABLE"})
 	case d.mysql && strings.Contains(q, "column_name = ?"):
@@ -230,7 +239,7 @@ func TestTicketDatabaseRunMySQL(t *testing.T) {
 	sql := "SELECT `u`.`org_id` FROM `app`.`users` AS `u` LIMIT 1001"
 	a.set(postQuery, apiReply{body: completedReply(sql, scope, probeBound)})
 	_, diag := runTicket(t, 0, "", with(dbArgs, "--yes", "--dialect", "mariadb")...)
-	contains(t, diag, "Connecting to vpc.internal with verified TLS.\n", "(M1 to M3)")
+	contains(t, diag, "Connecting to vpc.internal with verified TLS.\n", "(M1 to M5)")
 	equalJSON(t, a.body(putPolicy), `{"mode":"column_scope","tenantColumn":"org_id","tenantValueType":"text","allowedTables":["app.teams","app.users"],"expectedRevision":0}`)
 	contains(t, a.body(postSchema), `"dialect":"mysql"`)
 	if !slices.Contains(d.statements, sql) || fileText(t, "report.csv") != "n,team\n3,blue\n4,red\n" {

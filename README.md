@@ -9,34 +9,34 @@ to a single tenant.
 
 ## Install
 
-Use Go 1.25 or newer on macOS or Linux. On Windows, use a Linux environment
-such as WSL. Native Windows builds support help and version output only.
+Use Go 1.25 or newer on macOS or Linux. On native Windows, kai scan, kai check,
+help and version work. Commands that use a saved profile or an API key need WSL.
 
 ```sh
+# From source, Go 1.25 or later:
 go install github.com/kaizen-ai-systems/kai-cli/cmd/kai@latest
 ```
 
 Run `kai --version` to check the installation. If your shell cannot find
-`kai`, add Go’s binary directory (`go env GOBIN`, or `$(go env GOPATH)/bin`
+`kai`, add Go's binary directory (`go env GOBIN`, or `$(go env GOPATH)/bin`
 when that is empty) to your `PATH`.
 
 ## Quickstart
 
-Get an API key from your Kaizen dashboard. Have your secret manager set
-`KAIZEN_API_KEY` in your shell. You can use it directly for this session or
-save it in a profile as shown below. **Saved keys are plaintext on disk.**
-Avoid putting keys or tokens in command arguments, where they can appear in
-shell history and process listings.
+Run `kai login`. Create an API key in your Kaizen dashboard, copy it, and paste
+it at the hidden prompt. The key is saved in a profile. **Saved keys are
+plaintext on disk.**
 
 ```sh
-printenv KAIZEN_API_KEY | kai --profile work auth login --api-key-stdin
-unset KAIZEN_API_KEY
+kai login
 kai auth status
 kai sources list
 ```
 
 `auth status` reports whether a key is configured locally and whether the API
 responds to a keyless health check. Use `sources list` to check key access.
+Interactive `kai login` checks the key once before it saves it. With
+`--api-key-stdin`, `--api-key` or `KAIZEN_API_KEY`, login does not.
 
 If you need a database to try, run `kai sources sample` to open Orders Sample
 where available. Copy the source ID into `SOURCE`, then ask a question with
@@ -64,10 +64,114 @@ unset TENANT_TOKEN
 Use `kai <command> [subcommand] --help` to see its flags.
 Add `--json` before `--help` to receive a JSON object with a `help` string.
 
+### In CI and scripts
+
+Get an API key from your Kaizen dashboard. Have your secret manager set
+`KAIZEN_API_KEY` in your shell. You can use it directly for this session or
+save it in a profile as shown below. Avoid putting keys or tokens in command
+arguments, where they can appear in shell history and process listings.
+
+```sh
+printenv KAIZEN_API_KEY | kai --profile work auth login --api-key-stdin
+unset KAIZEN_API_KEY
+kai auth status
+kai sources list
+```
+
+## Scan
+
+`kai scan` reads a schema and reports what it says about tenant isolation, such
+as a table without the tenant column or row-level security that does not apply
+to the table's owner. With your consent it then sends table and column names to
+the Kaizen API, which checks the statements of an escape benchmark on them. It
+needs no API key and reads no saved profile.
+
+```sh
+# Look first: nothing is sent, and no file is written
+kai scan --ddl schema.sql --dry-run
+
+# Scan a schema-only dump. kai shows the request and asks before it sends it
+kai scan --ddl schema.sql
+kai scan --ddl schema.sql --dialect mysql --database appdb
+
+# Scan the catalog of a database. The variable holds the DSN
+kai scan --db-env REPLICA_DSN --schemas public,billing
+```
+
+[Reports for one tenant](#mode-1-from-a-schema-dump) has the commands that make
+such a dump. With a DSN, kai runs fixed read-only statements on the catalog and
+reads no row of your tables. PostgreSQL must be version 11 or later. Use a
+read-only role. kai reports only what that role can see. It counts a foreign key
+that leads to something hidden, and draws no conclusion about a table whose only
+path to the tenant column could be that key.
+MariaDB lists no foreign keys of a table on which the role has `SELECT` for some
+columns only. kai reads the role's own grants to see that, says so, and draws no
+conclusion about such a table either.
+
+| Flag | Meaning |
+| --- | --- |
+| `--ddl FILE` | A schema-only dump of at most 8 MiB, or `-` for stdin. `--schema` is the same flag |
+| `--db-env NAME`, `--db-stdin` | Read the catalog of a database, with the DSN from a variable or from stdin |
+| `--dialect` | `postgres` (default), `mysql` or `mariadb` |
+| `--database NAME` | The database of the unqualified names in a MySQL or MariaDB dump |
+| `--tables LIST`, `--schemas LIST` | Scan only these. The default is everything in a file, and `public` or the DSN's database in a database |
+| `--tenant-col NAME` | The tenant column. Without it, kai infers one from the column names and says so |
+| `--base-url URL` | Another API. The default is `KAIZEN_API_BASE_URL`, then `https://api.kaizenaisystems.com` |
+| `--dry-run` | Print the findings and the request. Send nothing to the API and write no file |
+| `--approve-metadata` | Send what `--dry-run` shows, without a question |
+| `--expect-sha256 HEX` | Send only if the request still has this `upload.sha256` |
+| `--json`, `--md` | Write one JSON value, or the Markdown report, to stdout |
+| `--out-dir DIR`, `--no-save` | Write the two files to another directory than `.kai`, or write none |
+| `--redact-names` | Replace the table and column names in the Markdown report with ordinals |
+
+### What a scan sends
+
+Before it sends anything, kai shows the destination, the number of tables,
+columns and bytes, and the SHA-256 of destination and request. `--dry-run` also
+prints the request itself. A request has the names of the tables with the tenant
+column, their column names, a type class for each column such as `text` or
+`integer`, and their primary and foreign keys. The findings stay on your machine.
+
+Never sent: the DSN, credentials, table rows, the dump file, defaults, comments,
+policies, views and the names of tables without the tenant column. A name that
+looks like a credential stops the scan.
+
+A script or a coding agent has no terminal to answer in. It reads the request
+first and then approves exactly that one:
+
+```sh
+kai scan --ddl schema.sql --dry-run --json        # read upload.body and upload.sha256
+kai scan --ddl schema.sql --approve-metadata --expect-sha256 "$SHA256" --json
+```
+
+### The two files
+
+| File | Content |
+| --- | --- |
+| `.kai/tenant-tests.json` | The checked statements with your table names, what was expected of each and what the API answered |
+| `.kai/kai-scan.md` | The report, with the findings |
+
+Both hold your table and column names. `--redact-names` changes the report only.
+kai creates the directory with mode 0700 and the files with mode 0600. On
+Windows, the files get the access control list of their directory instead.
+
+The next scan replaces both files while they are as kai wrote them. When you
+edited one, kai stops before it sends anything and names the file. Move it, or
+pass `--out-dir` or `--no-save`.
+
+### What a scan does not show
+
+The API checks the statements against the schema in the request. It does not
+connect to your database and does not check the queries of your application. A
+blocked statement means that the Kaizen verifier refused it on tables with your
+names, and a finding is a fact to look at. Neither is a proof that tenants are
+isolated.
+
 ## Authentication
 
-For `auth login --api-key-stdin`, pipe one line or redirect a file from a
-trusted location. Kai refuses terminal input because it could echo the key.
+`kai login` opens the dashboard's key page and reads the key at a prompt that
+does not show it. For scripts, `auth login --api-key-stdin` reads one line from
+a pipe or a file from a trusted location, and refuses a terminal.
 
 | Global flag | Environment | Fallback |
 | --- | --- | --- |
@@ -79,8 +183,10 @@ trusted location. Kai refuses terminal input because it could echo the key.
 | `--version` | | Print the build version and exit |
 
 Except for login and logout, a profile selected with `--profile` or
-`KAIZEN_PROFILE` must already exist. Login requires a key from
-`--api-key-stdin`, `--api-key` or `KAIZEN_API_KEY` on every invocation.
+`KAIZEN_PROFILE` must already exist. Interactive `kai login` asks for the key at
+a hidden prompt and checks it before saving it. With `--api-key-stdin`,
+`--api-key` or `KAIZEN_API_KEY`, login saves the supplied key without an API
+request.
 For API requests, `--profile` selects its saved key ahead of `KAIZEN_API_KEY`.
 The `--api-key` flag overrides either key. With `--profile` or a saved key,
 only `--base-url` overrides the profile endpoint. An unset profile endpoint
@@ -116,6 +222,125 @@ Set the source variables to IDs from the create or list responses. For
 `--dsn-stdin`, pipe one line or redirect a file to avoid terminal echo. DSNs are
 sent to the API for registration and never saved in the CLI config. Sample
 creates or reopens Orders Sample where available. Only live sources support sync.
+
+## Set up a project: kai init
+
+`kai init` creates a manual source for your schema, with a tenant policy that
+denies every table that the policy does not list. You review the policy in a
+file, commit it, and later commands read it.
+
+```sh
+# Look first: prints the plan and the draft of the policy. Sends nothing
+kai init --ddl schema.sql --dry-run
+kai init --db-env READONLY_REPLICA_URL --tenant-col org_id --dry-run
+
+# Create the source. kai shows the exact bytes and asks before it sends them
+kai init --db-env READONLY_REPLICA_URL --tenant-col org_id --framework next
+```
+
+[Mode 1 below](#mode-1-from-a-schema-dump) has the commands that make a dump. For
+a script or a coding agent, `--dry-run --json` prints the plan with its `sha256`,
+and `--approve-metadata --expect-sha256 "$SHA256"` sends exactly that plan.
+`--framework next` or `express` also prints example routes for the TypeScript SDK.
+
+| File | Content | Commit it |
+| --- | --- | --- |
+| `kai.policy.yaml` | The tenant column, the allowed and shared tables, and the denied tables with a reason | Yes |
+| `kai.meanings.yaml` | What the codes in your columns mean, units and measures | Yes |
+| `.kai-ticket.json` | The saved setup: source ID, endpoint and digests. No key and no DSN | No |
+| `.kai/egress.jsonl` | One line for each request with a body that kai sent | No |
+
+```yaml
+version: 1
+policy:
+  mode: column_scope
+  tenantColumn: org_id
+  tenantValueType: text
+  allowedTables:
+    - public.customers
+    - public.invoices
+denied:
+  - {table: public.support_notes, reason: no_tenant_column}
+```
+
+To share a table that has no tenant column with every tenant, move it from
+`denied` to `allowedTables` and also list it under `sharedReferenceTables`. This
+release creates sources only. To an existing source, `kai init` sends nothing and
+says whether anything differs. When nothing does, it writes a `kai.policy.yaml`
+that is missing, for example after `kai ticket`, and saves the live policy
+revision in `.kai-ticket.json`.
+
+### Ask for one tenant: kai ask and kai preview
+
+```sh
+kai ask "active seats by team" --tenant org_4f1c9e
+kai ask "active seats by team" --tenant org_4f1c9e --db-env READONLY_REPLICA_URL
+kai preview "active seats by team" --tenants org_4f1c9e,org_7a02bd
+```
+
+`kai ask` prints the SQL that the Kaizen API has verified for the tenant. With
+`--db-env`, kai first checks that your database fits the saved setup. It then
+runs the SQL there in a read-only transaction and prints the first rows on your
+machine. No row goes to Kaizen. `kai preview` asks the same question once for
+each of two tenants and shows both statements, what the API checked, and where
+the two texts differ. `--with-injection` adds one fixed hostile question for each
+tenant. Its SQL is never run. Each question uses one query of your daily quota.
+
+### Check migrations: kai check
+
+```sh
+kai check migrations/*.sql                       # with the dialect in .kai-ticket.json
+kai check --dialect postgres migrations/*.sql    # in CI, which has no .kai-ticket.json
+kai check --dialect mysql --database appdb --format github --strict migrations/*.sql
+```
+
+You do not commit `.kai-ticket.json`, so a CI run does not have it and needs
+`--dialect postgres`, `--dialect mysql` or `--dialect mariadb`. Without the file
+and the flag, `kai check` exits 2.
+
+`kai check` reads SQL migrations and says what they change for the policy: a new
+table that the policy denies, a tenant table that is created without its tenant
+column or loses it, a shared table that gets one, and a table of the policy that
+is gone. It makes no request and opens no database. It looks only at tables that
+the files name and proves nothing about a query. Pass forward migrations only,
+in the order in which they run. A statement that kai does not follow is counted
+in a warning, and `--strict` exits 2 for it.
+
+A change of the type of a tenant column is an error, also for a table that the same
+files create. On PostgreSQL that is every `ALTER COLUMN ... TYPE`. On MySQL and
+MariaDB, `MODIFY` and `CHANGE` repeat the type when they change something else, such
+as `NOT NULL`. There it is an error when the files show another type before it, or
+when the new type cannot hold the `tenantValueType` of the policy. When the files do
+not show whether the type, the character set or the collation is a new one, the
+statement is counted as not read. `CREATE TABLE IF NOT EXISTS` does not show them,
+because the table can be an older one. `CONVERT TO CHARACTER SET` and a type that kai
+does not know are counted too. So is a new type for the tenant column of a shared
+table when the files do not show that column.
+
+### What kai has sent: the ledger
+
+`kai init`, `kai ticket`, `kai ask`, `kai preview` and `kai meanings push` write a
+line to `.kai/egress.jsonl` before each request with a body, and a second line
+with the HTTP status. A line has the time, the command, the route, the number of
+bytes and, for a schema, a policy or a contract, the SHA-256 of the body. It has
+no body and no key. When kai cannot write the line, it does not send the request.
+`kai scan` and the other commands are not in the ledger.
+
+### A file for a security review: kai pilot
+
+```sh
+kai pilot                  # writes security-review.md
+kai pilot --out review.md  # writes another file
+kai pilot --force          # replaces security-review.md when it exists
+```
+
+`kai pilot` writes where your data goes, what the ledger has, what the SDK runner
+enforces, the last verification of tenant isolation when there is a record of
+one, and the compliance status. It makes no request. Read the file before you
+pass it on. It names your API origin, your source ID and your tenant column.
+
+`kai pilot` does not replace a file. When the file exists, it exits 2 and leaves it
+as it is. `--force` replaces the whole file, with everything that you added to it.
 
 ## Export a private schema
 
@@ -254,6 +479,50 @@ the active decode ID and its current positive version.
 kai meanings confirm "$SOURCE" --verification-id "$VERIFICATION_ID" --expected-version "$EXPECTED_VERSION"
 kai meanings revoke "$SOURCE" "$DECODE_ID" --expected-version "$ACTIVE_VERSION"
 ```
+
+### Meanings in a file: kai.meanings.yaml
+
+A manual source has no confirmed meanings. Its codes, units and measures come
+from a reporting contract, which you keep in `kai.meanings.yaml`.
+
+```sh
+kai meanings --db-env READONLY_REPLICA_URL
+kai meanings suggest --table public.invoices --column status --db-env READONLY_REPLICA_URL
+kai meanings push --dry-run
+kai meanings push
+kai meanings pull
+```
+
+```yaml
+version: 1
+tables:
+  public:
+    invoices:
+      columns:
+        status:
+          enum:
+            type: integer
+            values: {0: draft, 1: open, 2: paid, 3: void}
+```
+
+`kai meanings --db-env` drafts the file. It reads the members of enum types and
+of `CHECK (column IN (...))` constraints, and the distinct values of columns whose
+name ends in a word such as `status` or `type`, when there are at most 20. On
+PostgreSQL those come from the planner statistics and can be incomplete. `--exact`
+reads the tables instead. kai never reads the values of the tenant column, which can
+have a name such as `company_code`. It takes that column from `.kai-ticket.json`,
+from `kai.policy.yaml` or from `--tenant-col`. Without one, or when two of them name
+different columns, it does not open the database. The draft makes no request to
+Kaizen, and every label in it is empty, so it cannot be pushed before you fill in the
+labels. `suggest` with `--column` prints a diff that adds the codes of one column.
+`--write` applies it.
+
+`push` shows the difference to the stored contract and the exact request, and asks
+before it sends it. That request has names of tables and columns, codes with their
+labels, filters, units and measures, and no row. In CI, use `--approve` with the
+`--expect-sha256` of a dry run. A contract that lacks a stored member also needs
+`--allow-removal`. `--validate-only` sends the contract to be checked and stores
+nothing.
 
 ## Tenant isolation
 
@@ -457,10 +726,13 @@ and makes no other request.
 | The policy is no longer in force | Yes | Exit 7 |
 | The key belongs to another account | Yes | Exit 7 |
 | **The schema stored for the source was replaced by another upload** | **No** | The API checks SQL against that other schema. The table lists are still those of the trusted policy. Mode 2 still reads the facts from your database. In Mode 1 they are still assumptions |
-| A reporting contract, a glossary entry or a confirmed meaning was added | No | It can change which answers come back or are withheld |
+| A reporting contract was added or replaced | No | It can change which answers come back or are withheld |
 | The source was renamed | No | Nothing depends on the name |
 | Mode 1: the database changed since the schema file was made | No | The receipt says so on every run |
 | The setup file was edited or replaced | Yes | Exit 7 |
+
+A `kai ticket` source is an uploaded schema. The API accepts no glossary entry
+and no confirmed meaning on such a source, so neither can change a later run.
 
 Run a setup again when your database schema changed, or when someone else may
 have uploaded a schema to the source.
@@ -527,19 +799,41 @@ Local errors and invalid SDK responses leave stdout empty. Prompts and
 diagnostics go to redacted stderr. Protect JSON files that contain tokens or
 query results.
 
+`kai scan` is an exception. It prints its findings before it asks and sends, so
+without `--json` or `--md` they are on stdout also when the run then stops. With
+`--json`, a run that exits 1 or 5 after its findings writes its JSON value, with
+the reason in `error`. `kai check` prints its findings on stdout on any exit.
+
 | Exit | Meaning |
 | ---: | --- |
 | 0 | Success, including a completed query |
-| 1 | API rejection, network, config, response validation or runtime error |
-| 2 | Usage error or invalid flags |
+| 1 | API rejection, network, config, response validation or runtime error. `kai check`: a finding is an error. `kai preview`: a label is `FAILED` |
+| 2 | Usage error or invalid flags. Also a project file, a saved setup or a database check that refuses the run. `kai check --strict`: a statement was not read |
 | 3 | Clarification still needed or unmatched query |
 | 4 | Abstained, answer withheld |
-| 5 | `kai ticket`: no consent. No schema or policy was sent, or the saved setup was not trusted |
+| 5 | `kai ticket`: no consent. No schema or policy was sent, or the saved setup was not trusted. `kai scan`: no consent. Nothing was sent |
 | 6 | `kai ticket`: the source limit is reached, or the source cannot be used |
 | 7 | `kai ticket`: the saved setup cannot be used. Run `kai ticket --verify-setup` |
 | 8 | `kai ticket`: the verified SQL is saved, but the run on the database failed |
 | 9 | `kai ticket`: the verified SQL is saved, but the result has more than 1,000 rows, or may have, and no CSV was written |
-| 130 | Interrupted with SIGINT |
+| 129 | `kai login`: ended by SIGHUP at the hidden prompt, for example because the terminal was closed |
+| 130 | Interrupted with SIGINT (`Ctrl-C`), or by `Ctrl-Z` at the hidden prompt of `kai login` |
+| 131 | `kai login`: ended by SIGQUIT (`Ctrl-\`) at the hidden prompt |
+| 143 | `kai login`: ended by SIGTERM at the hidden prompt |
+
+The other commands use the same numbers:
+
+- 5: `kai init` and `kai meanings push` had no consent. Nothing was sent.
+- 6: for `kai init`, the source limit is reached or the source cannot be used.
+  For `kai ask` and `kai preview`, the source of `--source` does not exist or
+  cannot have a tenant policy.
+- 7: for `kai init`, `kai ask` and `kai preview`, the saved setup does not fit the
+  live source.
+- 8: for `kai ask` and `kai preview`, the verified SQL failed in your database.
+- 9: for `kai ask` and `kai preview`, the result reached the row limit of the SQL
+  and may be incomplete, so kai shows no rows.
+
+If a terminal stops showing what you type after kai was killed, run: `stty sane`
 
 ## License
 

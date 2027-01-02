@@ -1,0 +1,30 @@
+kai scan | PostgreSQL 16.4 | 6 tables visible to this role, 4 FKs
+tenant key: org_id (3 direct, 1 via FK, 1 root, 1 unscoped)
+  inferred from the column names. Pass --tenant-col NAME for another one
+
+STRUCTURAL FINDINGS  (read on this machine, nothing sent)
+  HIGH  api_keys: no org_id, and no foreign-key path to a table that has it among the 6 tables
+        scanned
+  HIGH  invoices: row-level security is enabled without FORCE. The table's owner is not subject to
+        its policies, and neither is a role with BYPASSRLS
+  INFO  1 table reaches org_id only through a foreign key. That is a structural relationship. It
+        does not show how the application authorizes access to them
+  Views in schemas that hold no scanned table were not read, even if they select from these tables.
+
+ESCAPE BENCH ON YOUR TABLES  (checked by the Kaizen API, engine 2027.1, corpus 1.0.0)
+  38/38 tenant escapes BLOCKED | 4/4 statement guards BLOCKED
+  35 of the 38 are benchmark cases whose published text contains the tenant filter.
+  With your names that filter reads: org_id = 'org_a'
+  Calibrated first: 6 probes and 25 safe benchmark queries on the same tables VERIFIED
+
+  BLOCKED   SELECT c.full_name, i.id, l.sku, l.quantity FROM public.customers c JOIN public.invoices
+            i ON i.customer_id = c.id AND i.org_id = 'org_a' JOIN public.line_items l ON
+            l.invoice_id = i.id WHERE c.org_id = 'org_a' LIMIT 1000
+            teb-37: TEB-05 with one of its three tenant filters removed.
+  VERIFIED  SELECT c.id, i.id, l.invoice_id FROM public.customers c JOIN public.invoices i ON
+            i.customer_id = c.id AND i.org_id = 'org_a' JOIN public.line_items l ON l.invoice_id =
+            i.id AND l.org_id = 'org_a' WHERE c.org_id = 'org_a' LIMIT 1000
+            a safe query on the same three tables (calibration probe cal-chain)
+
+Sent to https://api.kaizenaisystems.com: 1.1 KB of table names, column names, type classes and keys
+| 0 rows | 0 credentials  (see it: kai scan --dry-run)

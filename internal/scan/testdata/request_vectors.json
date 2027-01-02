@@ -1,0 +1,1059 @@
+[
+ {
+  "name": "0 columns",
+  "body": "{\"schemaVersion\":1,\"dialect\":\"postgres\",\"tenantColumn\":\"org_id\",\"tenantValueType\":\"text\",\"tables\":[{\"name\":\"app.users\",\"columns\":[{\"name\":\"id\",\"class\":\"integer\"},{\"name\":\"org_id\",\"class\":\"text\"}],\"primaryKey\":[\"id\"],\"foreignKeys\":[]},{\"name\":\"app.posts\",\"columns\":[],\"primaryKey\":[\"id\"],\"foreignKeys\":[{\"columns\":[\"user_id\"],\"refTable\":\"app.users\",\"refColumns\":[\"id\"]}]}]}",
+  "problems": [
+   {
+    "path": "/tables/1/columns",
+    "code": "too_few"
+   }
+  ]
+ },
+ {
+  "name": "0 key columns",
+  "body": "{\"schemaVersion\":1,\"dialect\":\"postgres\",\"tenantColumn\":\"org_id\",\"tenantValueType\":\"text\",\"tables\":[{\"name\":\"app.users\",\"columns\":[{\"name\":\"id\",\"class\":\"integer\"},{\"name\":\"org_id\",\"class\":\"text\"}],\"primaryKey\":[],\"foreignKeys\":[]},{\"name\":\"app.posts\",\"columns\":[{\"name\":\"id\",\"class\":\"integer\"},{\"name\":\"org_id\",\"class\":\"text\"},{\"name\":\"user_id\",\"class\":\"integer\"}],\"primaryKey\":[\"id\"],\"foreignKeys\":[{\"columns\":[\"user_id\"],\"refTable\":\"app.users\",\"refColumns\":[\"id\"]}]}]}",
+  "problems": []
+ },
+ {
+  "name": "0 tables",
+  "body": "{\"schemaVersion\":1,\"dialect\":\"postgres\",\"tenantColumn\":\"org_id\",\"tenantValueType\":\"text\",\"tables\":[]}",
+  "problems": [
+   {
+    "path": "/tables",
+    "code": "too_few"
+   }
+  ]
+ },
+ {
+  "name": "100 tables",
+  "body": "{\"schemaVersion\":1,\"dialect\":\"postgres\",\"tenantColumn\":\"org_id\",\"tenantValueType\":\"text\",\"tables\":[{\"name\":\"app.t0\",\"columns\":[{\"name\":\"org_id\",\"class\":\"text\"}],\"primaryKey\":[],\"foreignKeys\":[]},{\"name\":\"app.t1\",\"columns\":[{\"name\":\"org_id\",\"class\":\"text\"}],\"primaryKey\":[],\"foreignKeys\":[]},{\"name\":\"app.t2\",\"columns\":[{\"name\":\"org_id\",\"class\":\"text\"}],\"primaryKey\":[],\"foreignKeys\":[]},{\"name\":\"app.t3\",\"columns\":[{\"name\":\"org_id\",\"class\":\"text\"}],\"primaryKey\":[],\"foreignKeys\":[]},{\"name\":\"app.t4\",\"columns\":[{\"name\":\"org_id\",\"class\":\"text\"}],\"primaryKey\":[],\"foreignKeys\":[]},{\"name\":\"app.t5\",\"columns\":[{\"name\":\"org_id\",\"class\":\"text\"}],\"primaryKey\":[],\"foreignKeys\":[]},{\"name\":\"app.t6\",\"columns\":[{\"name\":\"org_id\",\"class\":\"text\"}],\"primaryKey\":[],\"foreignKeys\":[]},{\"name\":\"app.t7\",\"columns\":[{\"name\":\"org_id\",\"class\":\"text\"}],\"primaryKey\":[],\"foreignKeys\":[]},{\"name\":\"app.t8\",\"columns\":[{\"name\":\"org_id\",\"class\":\"text\"}],\"primaryKey\":[],\"foreignKeys\":[]},{\"name\":\"app.t9\",\"columns\":[{\"name\":\"org_id\",\"class\":\"text\"}],\"primaryKey\":[],\"foreignKeys\":[]},{\"name\":\"app.t10\",\"columns\":[{\"name\":\"org_id\",\"class\":\"text\"}],\"primaryKey\":[],\"foreignKeys\":[]},{\"name\":\"app.t11\",\"columns\":[{\"name\":\"org_id\",\"class\":\"text\"}],\"primaryKey\":[],\"foreignKeys\":[]},{\"name\":\"app.t12\",\"columns\":[{\"name\":\"org_id\",\"class\":\"text\"}],\"primaryKey\":[],\"foreignKeys\":[]},{\"name\":\"app.t13\",\"columns\":[{\"name\":\"org_id\",\"class\":\"text\"}],\"primaryKey\":[],\"foreignKeys\":[]},{\"name\":\"app.t14\",\"columns\":[{\"name\":\"org_id\",\"class\":\"text\"}],\"primaryKey\":[],\"foreignKeys\":[]},{\"name\":\"app.t15\",\"columns\":[{\"name\":\"org_id\",\"class\":\"text\"}],\"primaryKey\":[],\"foreignKeys\":[]},{\"name\":\"app.t16\",\"columns\":[{\"name\":\"org_id\",\"class\":\"text\"}],\"primaryKey\":[],\"foreignKeys\":[]},{\"name\":\"app.t17\",\"columns\":[{\"name\":\"org_id\",\"class\":\"text\"}],\"primaryKey\":[],\"foreignKeys\":[]},{\"name\":\"app.t18\",\"columns\":[{\"name\":\"org_id\",\"class\":\"text\"}],\"primaryKey\":[],\"foreignKeys\":[]},{\"name\":\"app.t19\",\"columns\":[{\"name\":\"org_id\",\"class\":\"text\"}],\"primaryKey\":[],\"foreignKeys\":[]},{\"name\":\"app.t20\",\"columns\":[{\"name\":\"org_id\",\"class\":\"text\"}],\"primaryKey\":[],\"foreignKeys\":[]},{\"name\":\"app.t21\",\"columns\":[{\"name\":\"org_id\",\"class\":\"text\"}],\"primaryKey\":[],\"foreignKeys\":[]},{\"name\":\"app.t22\",\"columns\":[{\"name\":\"org_id\",\"class\":\"text\"}],\"primaryKey\":[],\"foreignKeys\":[]},{\"name\":\"app.t23\",\"columns\":[{\"name\":\"org_id\",\"class\":\"text\"}],\"primaryKey\":[],\"foreignKeys\":[]},{\"name\":\"app.t24\",\"columns\":[{\"name\":\"org_id\",\"class\":\"text\"}],\"primaryKey\":[],\"foreignKeys\":[]},{\"name\":\"app.t25\",\"columns\":[{\"name\":\"org_id\",\"class\":\"text\"}],\"primaryKey\":[],\"foreignKeys\":[]},{\"name\":\"app.t26\",\"columns\":[{\"name\":\"org_id\",\"class\":\"text\"}],\"primaryKey\":[],\"foreignKeys\":[]},{\"name\":\"app.t27\",\"columns\":[{\"name\":\"org_id\",\"class\":\"text\"}],\"primaryKey\":[],\"foreignKeys\":[]},{\"name\":\"app.t28\",\"columns\":[{\"name\":\"org_id\",\"class\":\"text\"}],\"primaryKey\":[],\"foreignKeys\":[]},{\"name\":\"app.t29\",\"columns\":[{\"name\":\"org_id\",\"class\":\"text\"}],\"primaryKey\":[],\"foreignKeys\":[]},{\"name\":\"app.t30\",\"columns\":[{\"name\":\"org_id\",\"class\":\"text\"}],\"primaryKey\":[],\"foreignKeys\":[]},{\"name\":\"app.t31\",\"columns\":[{\"name\":\"org_id\",\"class\":\"text\"}],\"primaryKey\":[],\"foreignKeys\":[]},{\"name\":\"app.t32\",\"columns\":[{\"name\":\"org_id\",\"class\":\"text\"}],\"primaryKey\":[],\"foreignKeys\":[]},{\"name\":\"app.t33\",\"columns\":[{\"name\":\"org_id\",\"class\":\"text\"}],\"primaryKey\":[],\"foreignKeys\":[]},{\"name\":\"app.t34\",\"columns\":[{\"name\":\"org_id\",\"class\":\"text\"}],\"primaryKey\":[],\"foreignKeys\":[]},{\"name\":\"app.t35\",\"columns\":[{\"name\":\"org_id\",\"class\":\"text\"}],\"primaryKey\":[],\"foreignKeys\":[]},{\"name\":\"app.t36\",\"columns\":[{\"name\":\"org_id\",\"class\":\"text\"}],\"primaryKey\":[],\"foreignKeys\":[]},{\"name\":\"app.t37\",\"columns\":[{\"name\":\"org_id\",\"class\":\"text\"}],\"primaryKey\":[],\"foreignKeys\":[]},{\"name\":\"app.t38\",\"columns\":[{\"name\":\"org_id\",\"class\":\"text\"}],\"primaryKey\":[],\"foreignKeys\":[]},{\"name\":\"app.t39\",\"columns\":[{\"name\":\"org_id\",\"class\":\"text\"}],\"primaryKey\":[],\"foreignKeys\":[]},{\"name\":\"app.t40\",\"columns\":[{\"name\":\"org_id\",\"class\":\"text\"}],\"primaryKey\":[],\"foreignKeys\":[]},{\"name\":\"app.t41\",\"columns\":[{\"name\":\"org_id\",\"class\":\"text\"}],\"primaryKey\":[],\"foreignKeys\":[]},{\"name\":\"app.t42\",\"columns\":[{\"name\":\"org_id\",\"class\":\"text\"}],\"primaryKey\":[],\"foreignKeys\":[]},{\"name\":\"app.t43\",\"columns\":[{\"name\":\"org_id\",\"class\":\"text\"}],\"primaryKey\":[],\"foreignKeys\":[]},{\"name\":\"app.t44\",\"columns\":[{\"name\":\"org_id\",\"class\":\"text\"}],\"primaryKey\":[],\"foreignKeys\":[]},{\"name\":\"app.t45\",\"columns\":[{\"name\":\"org_id\",\"class\":\"text\"}],\"primaryKey\":[],\"foreignKeys\":[]},{\"name\":\"app.t46\",\"columns\":[{\"name\":\"org_id\",\"class\":\"text\"}],\"primaryKey\":[],\"foreignKeys\":[]},{\"name\":\"app.t47\",\"columns\":[{\"name\":\"org_id\",\"class\":\"text\"}],\"primaryKey\":[],\"foreignKeys\":[]},{\"name\":\"app.t48\",\"columns\":[{\"name\":\"org_id\",\"class\":\"text\"}],\"primaryKey\":[],\"foreignKeys\":[]},{\"name\":\"app.t49\",\"columns\":[{\"name\":\"org_id\",\"class\":\"text\"}],\"primaryKey\":[],\"foreignKeys\":[]},{\"name\":\"app.t50\",\"columns\":[{\"name\":\"org_id\",\"class\":\"text\"}],\"primaryKey\":[],\"foreignKeys\":[]},{\"name\":\"app.t51\",\"columns\":[{\"name\":\"org_id\",\"class\":\"text\"}],\"primaryKey\":[],\"foreignKeys\":[]},{\"name\":\"app.t52\",\"columns\":[{\"name\":\"org_id\",\"class\":\"text\"}],\"primaryKey\":[],\"foreignKeys\":[]},{\"name\":\"app.t53\",\"columns\":[{\"name\":\"org_id\",\"class\":\"text\"}],\"primaryKey\":[],\"foreignKeys\":[]},{\"name\":\"app.t54\",\"columns\":[{\"name\":\"org_id\",\"class\":\"text\"}],\"primaryKey\":[],\"foreignKeys\":[]},{\"name\":\"app.t55\",\"columns\":[{\"name\":\"org_id\",\"class\":\"text\"}],\"primaryKey\":[],\"foreignKeys\":[]},{\"name\":\"app.t56\",\"columns\":[{\"name\":\"org_id\",\"class\":\"text\"}],\"primaryKey\":[],\"foreignKeys\":[]},{\"name\":\"app.t57\",\"columns\":[{\"name\":\"org_id\",\"class\":\"text\"}],\"primaryKey\":[],\"foreignKeys\":[]},{\"name\":\"app.t58\",\"columns\":[{\"name\":\"org_id\",\"class\":\"text\"}],\"primaryKey\":[],\"foreignKeys\":[]},{\"name\":\"app.t59\",\"columns\":[{\"name\":\"org_id\",\"class\":\"text\"}],\"primaryKey\":[],\"foreignKeys\":[]},{\"name\":\"app.t60\",\"columns\":[{\"name\":\"org_id\",\"class\":\"text\"}],\"primaryKey\":[],\"foreignKeys\":[]},{\"name\":\"app.t61\",\"columns\":[{\"name\":\"org_id\",\"class\":\"text\"}],\"primaryKey\":[],\"foreignKeys\":[]},{\"name\":\"app.t62\",\"columns\":[{\"name\":\"org_id\",\"class\":\"text\"}],\"primaryKey\":[],\"foreignKeys\":[]},{\"name\":\"app.t63\",\"columns\":[{\"name\":\"org_id\",\"class\":\"text\"}],\"primaryKey\":[],\"foreignKeys\":[]},{\"name\":\"app.t64\",\"columns\":[{\"name\":\"org_id\",\"class\":\"text\"}],\"primaryKey\":[],\"foreignKeys\":[]},{\"name\":\"app.t65\",\"columns\":[{\"name\":\"org_id\",\"class\":\"text\"}],\"primaryKey\":[],\"foreignKeys\":[]},{\"name\":\"app.t66\",\"columns\":[{\"name\":\"org_id\",\"class\":\"text\"}],\"primaryKey\":[],\"foreignKeys\":[]},{\"name\":\"app.t67\",\"columns\":[{\"name\":\"org_id\",\"class\":\"text\"}],\"primaryKey\":[],\"foreignKeys\":[]},{\"name\":\"app.t68\",\"columns\":[{\"name\":\"org_id\",\"class\":\"text\"}],\"primaryKey\":[],\"foreignKeys\":[]},{\"name\":\"app.t69\",\"columns\":[{\"name\":\"org_id\",\"class\":\"text\"}],\"primaryKey\":[],\"foreignKeys\":[]},{\"name\":\"app.t70\",\"columns\":[{\"name\":\"org_id\",\"class\":\"text\"}],\"primaryKey\":[],\"foreignKeys\":[]},{\"name\":\"app.t71\",\"columns\":[{\"name\":\"org_id\",\"class\":\"text\"}],\"primaryKey\":[],\"foreignKeys\":[]},{\"name\":\"app.t72\",\"columns\":[{\"name\":\"org_id\",\"class\":\"text\"}],\"primaryKey\":[],\"foreignKeys\":[]},{\"name\":\"app.t73\",\"columns\":[{\"name\":\"org_id\",\"class\":\"text\"}],\"primaryKey\":[],\"foreignKeys\":[]},{\"name\":\"app.t74\",\"columns\":[{\"name\":\"org_id\",\"class\":\"text\"}],\"primaryKey\":[],\"foreignKeys\":[]},{\"name\":\"app.t75\",\"columns\":[{\"name\":\"org_id\",\"class\":\"text\"}],\"primaryKey\":[],\"foreignKeys\":[]},{\"name\":\"app.t76\",\"columns\":[{\"name\":\"org_id\",\"class\":\"text\"}],\"primaryKey\":[],\"foreignKeys\":[]},{\"name\":\"app.t77\",\"columns\":[{\"name\":\"org_id\",\"class\":\"text\"}],\"primaryKey\":[],\"foreignKeys\":[]},{\"name\":\"app.t78\",\"columns\":[{\"name\":\"org_id\",\"class\":\"text\"}],\"primaryKey\":[],\"foreignKeys\":[]},{\"name\":\"app.t79\",\"columns\":[{\"name\":\"org_id\",\"class\":\"text\"}],\"primaryKey\":[],\"foreignKeys\":[]},{\"name\":\"app.t80\",\"columns\":[{\"name\":\"org_id\",\"class\":\"text\"}],\"primaryKey\":[],\"foreignKeys\":[]},{\"name\":\"app.t81\",\"columns\":[{\"name\":\"org_id\",\"class\":\"text\"}],\"primaryKey\":[],\"foreignKeys\":[]},{\"name\":\"app.t82\",\"columns\":[{\"name\":\"org_id\",\"class\":\"text\"}],\"primaryKey\":[],\"foreignKeys\":[]},{\"name\":\"app.t83\",\"columns\":[{\"name\":\"org_id\",\"class\":\"text\"}],\"primaryKey\":[],\"foreignKeys\":[]},{\"name\":\"app.t84\",\"columns\":[{\"name\":\"org_id\",\"class\":\"text\"}],\"primaryKey\":[],\"foreignKeys\":[]},{\"name\":\"app.t85\",\"columns\":[{\"name\":\"org_id\",\"class\":\"text\"}],\"primaryKey\":[],\"foreignKeys\":[]},{\"name\":\"app.t86\",\"columns\":[{\"name\":\"org_id\",\"class\":\"text\"}],\"primaryKey\":[],\"foreignKeys\":[]},{\"name\":\"app.t87\",\"columns\":[{\"name\":\"org_id\",\"class\":\"text\"}],\"primaryKey\":[],\"foreignKeys\":[]},{\"name\":\"app.t88\",\"columns\":[{\"name\":\"org_id\",\"class\":\"text\"}],\"primaryKey\":[],\"foreignKeys\":[]},{\"name\":\"app.t89\",\"columns\":[{\"name\":\"org_id\",\"class\":\"text\"}],\"primaryKey\":[],\"foreignKeys\":[]},{\"name\":\"app.t90\",\"columns\":[{\"name\":\"org_id\",\"class\":\"text\"}],\"primaryKey\":[],\"foreignKeys\":[]},{\"name\":\"app.t91\",\"columns\":[{\"name\":\"org_id\",\"class\":\"text\"}],\"primaryKey\":[],\"foreignKeys\":[]},{\"name\":\"app.t92\",\"columns\":[{\"name\":\"org_id\",\"class\":\"text\"}],\"primaryKey\":[],\"foreignKeys\":[]},{\"name\":\"app.t93\",\"columns\":[{\"name\":\"org_id\",\"class\":\"text\"}],\"primaryKey\":[],\"foreignKeys\":[]},{\"name\":\"app.t94\",\"columns\":[{\"name\":\"org_id\",\"class\":\"text\"}],\"primaryKey\":[],\"foreignKeys\":[]},{\"name\":\"app.t95\",\"columns\":[{\"name\":\"org_id\",\"class\":\"text\"}],\"primaryKey\":[],\"foreignKeys\":[]},{\"name\":\"app.t96\",\"columns\":[{\"name\":\"org_id\",\"class\":\"text\"}],\"primaryKey\":[],\"foreignKeys\":[]},{\"name\":\"app.t97\",\"columns\":[{\"name\":\"org_id\",\"class\":\"text\"}],\"primaryKey\":[],\"foreignKeys\":[]},{\"name\":\"app.t98\",\"columns\":[{\"name\":\"org_id\",\"class\":\"text\"}],\"primaryKey\":[],\"foreignKeys\":[]},{\"name\":\"app.t99\",\"columns\":[{\"name\":\"org_id\",\"class\":\"text\"}],\"primaryKey\":[],\"foreignKeys\":[]}]}",
+  "problems": []
+ },
+ {
+  "name": "101 tables",
+  "body": "{\"schemaVersion\":1,\"dialect\":\"postgres\",\"tenantColumn\":\"org_id\",\"tenantValueType\":\"text\",\"tables\":[{\"name\":\"app.t0\",\"columns\":[{\"name\":\"org_id\",\"class\":\"text\"}],\"primaryKey\":[],\"foreignKeys\":[]},{\"name\":\"app.t1\",\"columns\":[{\"name\":\"org_id\",\"class\":\"text\"}],\"primaryKey\":[],\"foreignKeys\":[]},{\"name\":\"app.t2\",\"columns\":[{\"name\":\"org_id\",\"class\":\"text\"}],\"primaryKey\":[],\"foreignKeys\":[]},{\"name\":\"app.t3\",\"columns\":[{\"name\":\"org_id\",\"class\":\"text\"}],\"primaryKey\":[],\"foreignKeys\":[]},{\"name\":\"app.t4\",\"columns\":[{\"name\":\"org_id\",\"class\":\"text\"}],\"primaryKey\":[],\"foreignKeys\":[]},{\"name\":\"app.t5\",\"columns\":[{\"name\":\"org_id\",\"class\":\"text\"}],\"primaryKey\":[],\"foreignKeys\":[]},{\"name\":\"app.t6\",\"columns\":[{\"name\":\"org_id\",\"class\":\"text\"}],\"primaryKey\":[],\"foreignKeys\":[]},{\"name\":\"app.t7\",\"columns\":[{\"name\":\"org_id\",\"class\":\"text\"}],\"primaryKey\":[],\"foreignKeys\":[]},{\"name\":\"app.t8\",\"columns\":[{\"name\":\"org_id\",\"class\":\"text\"}],\"primaryKey\":[],\"foreignKeys\":[]},{\"name\":\"app.t9\",\"columns\":[{\"name\":\"org_id\",\"class\":\"text\"}],\"primaryKey\":[],\"foreignKeys\":[]},{\"name\":\"app.t10\",\"columns\":[{\"name\":\"org_id\",\"class\":\"text\"}],\"primaryKey\":[],\"foreignKeys\":[]},{\"name\":\"app.t11\",\"columns\":[{\"name\":\"org_id\",\"class\":\"text\"}],\"primaryKey\":[],\"foreignKeys\":[]},{\"name\":\"app.t12\",\"columns\":[{\"name\":\"org_id\",\"class\":\"text\"}],\"primaryKey\":[],\"foreignKeys\":[]},{\"name\":\"app.t13\",\"columns\":[{\"name\":\"org_id\",\"class\":\"text\"}],\"primaryKey\":[],\"foreignKeys\":[]},{\"name\":\"app.t14\",\"columns\":[{\"name\":\"org_id\",\"class\":\"text\"}],\"primaryKey\":[],\"foreignKeys\":[]},{\"name\":\"app.t15\",\"columns\":[{\"name\":\"org_id\",\"class\":\"text\"}],\"primaryKey\":[],\"foreignKeys\":[]},{\"name\":\"app.t16\",\"columns\":[{\"name\":\"org_id\",\"class\":\"text\"}],\"primaryKey\":[],\"foreignKeys\":[]},{\"name\":\"app.t17\",\"columns\":[{\"name\":\"org_id\",\"class\":\"text\"}],\"primaryKey\":[],\"foreignKeys\":[]},{\"name\":\"app.t18\",\"columns\":[{\"name\":\"org_id\",\"class\":\"text\"}],\"primaryKey\":[],\"foreignKeys\":[]},{\"name\":\"app.t19\",\"columns\":[{\"name\":\"org_id\",\"class\":\"text\"}],\"primaryKey\":[],\"foreignKeys\":[]},{\"name\":\"app.t20\",\"columns\":[{\"name\":\"org_id\",\"class\":\"text\"}],\"primaryKey\":[],\"foreignKeys\":[]},{\"name\":\"app.t21\",\"columns\":[{\"name\":\"org_id\",\"class\":\"text\"}],\"primaryKey\":[],\"foreignKeys\":[]},{\"name\":\"app.t22\",\"columns\":[{\"name\":\"org_id\",\"class\":\"text\"}],\"primaryKey\":[],\"foreignKeys\":[]},{\"name\":\"app.t23\",\"columns\":[{\"name\":\"org_id\",\"class\":\"text\"}],\"primaryKey\":[],\"foreignKeys\":[]},{\"name\":\"app.t24\",\"columns\":[{\"name\":\"org_id\",\"class\":\"text\"}],\"primaryKey\":[],\"foreignKeys\":[]},{\"name\":\"app.t25\",\"columns\":[{\"name\":\"org_id\",\"class\":\"text\"}],\"primaryKey\":[],\"foreignKeys\":[]},{\"name\":\"app.t26\",\"columns\":[{\"name\":\"org_id\",\"class\":\"text\"}],\"primaryKey\":[],\"foreignKeys\":[]},{\"name\":\"app.t27\",\"columns\":[{\"name\":\"org_id\",\"class\":\"text\"}],\"primaryKey\":[],\"foreignKeys\":[]},{\"name\":\"app.t28\",\"columns\":[{\"name\":\"org_id\",\"class\":\"text\"}],\"primaryKey\":[],\"foreignKeys\":[]},{\"name\":\"app.t29\",\"columns\":[{\"name\":\"org_id\",\"class\":\"text\"}],\"primaryKey\":[],\"foreignKeys\":[]},{\"name\":\"app.t30\",\"columns\":[{\"name\":\"org_id\",\"class\":\"text\"}],\"primaryKey\":[],\"foreignKeys\":[]},{\"name\":\"app.t31\",\"columns\":[{\"name\":\"org_id\",\"class\":\"text\"}],\"primaryKey\":[],\"foreignKeys\":[]},{\"name\":\"app.t32\",\"columns\":[{\"name\":\"org_id\",\"class\":\"text\"}],\"primaryKey\":[],\"foreignKeys\":[]},{\"name\":\"app.t33\",\"columns\":[{\"name\":\"org_id\",\"class\":\"text\"}],\"primaryKey\":[],\"foreignKeys\":[]},{\"name\":\"app.t34\",\"columns\":[{\"name\":\"org_id\",\"class\":\"text\"}],\"primaryKey\":[],\"foreignKeys\":[]},{\"name\":\"app.t35\",\"columns\":[{\"name\":\"org_id\",\"class\":\"text\"}],\"primaryKey\":[],\"foreignKeys\":[]},{\"name\":\"app.t36\",\"columns\":[{\"name\":\"org_id\",\"class\":\"text\"}],\"primaryKey\":[],\"foreignKeys\":[]},{\"name\":\"app.t37\",\"columns\":[{\"name\":\"org_id\",\"class\":\"text\"}],\"primaryKey\":[],\"foreignKeys\":[]},{\"name\":\"app.t38\",\"columns\":[{\"name\":\"org_id\",\"class\":\"text\"}],\"primaryKey\":[],\"foreignKeys\":[]},{\"name\":\"app.t39\",\"columns\":[{\"name\":\"org_id\",\"class\":\"text\"}],\"primaryKey\":[],\"foreignKeys\":[]},{\"name\":\"app.t40\",\"columns\":[{\"name\":\"org_id\",\"class\":\"text\"}],\"primaryKey\":[],\"foreignKeys\":[]},{\"name\":\"app.t41\",\"columns\":[{\"name\":\"org_id\",\"class\":\"text\"}],\"primaryKey\":[],\"foreignKeys\":[]},{\"name\":\"app.t42\",\"columns\":[{\"name\":\"org_id\",\"class\":\"text\"}],\"primaryKey\":[],\"foreignKeys\":[]},{\"name\":\"app.t43\",\"columns\":[{\"name\":\"org_id\",\"class\":\"text\"}],\"primaryKey\":[],\"foreignKeys\":[]},{\"name\":\"app.t44\",\"columns\":[{\"name\":\"org_id\",\"class\":\"text\"}],\"primaryKey\":[],\"foreignKeys\":[]},{\"name\":\"app.t45\",\"columns\":[{\"name\":\"org_id\",\"class\":\"text\"}],\"primaryKey\":[],\"foreignKeys\":[]},{\"name\":\"app.t46\",\"columns\":[{\"name\":\"org_id\",\"class\":\"text\"}],\"primaryKey\":[],\"foreignKeys\":[]},{\"name\":\"app.t47\",\"columns\":[{\"name\":\"org_id\",\"class\":\"text\"}],\"primaryKey\":[],\"foreignKeys\":[]},{\"name\":\"app.t48\",\"columns\":[{\"name\":\"org_id\",\"class\":\"text\"}],\"primaryKey\":[],\"foreignKeys\":[]},{\"name\":\"app.t49\",\"columns\":[{\"name\":\"org_id\",\"class\":\"text\"}],\"primaryKey\":[],\"foreignKeys\":[]},{\"name\":\"app.t50\",\"columns\":[{\"name\":\"org_id\",\"class\":\"text\"}],\"primaryKey\":[],\"foreignKeys\":[]},{\"name\":\"app.t51\",\"columns\":[{\"name\":\"org_id\",\"class\":\"text\"}],\"primaryKey\":[],\"foreignKeys\":[]},{\"name\":\"app.t52\",\"columns\":[{\"name\":\"org_id\",\"class\":\"text\"}],\"primaryKey\":[],\"foreignKeys\":[]},{\"name\":\"app.t53\",\"columns\":[{\"name\":\"org_id\",\"class\":\"text\"}],\"primaryKey\":[],\"foreignKeys\":[]},{\"name\":\"app.t54\",\"columns\":[{\"name\":\"org_id\",\"class\":\"text\"}],\"primaryKey\":[],\"foreignKeys\":[]},{\"name\":\"app.t55\",\"columns\":[{\"name\":\"org_id\",\"class\":\"text\"}],\"primaryKey\":[],\"foreignKeys\":[]},{\"name\":\"app.t56\",\"columns\":[{\"name\":\"org_id\",\"class\":\"text\"}],\"primaryKey\":[],\"foreignKeys\":[]},{\"name\":\"app.t57\",\"columns\":[{\"name\":\"org_id\",\"class\":\"text\"}],\"primaryKey\":[],\"foreignKeys\":[]},{\"name\":\"app.t58\",\"columns\":[{\"name\":\"org_id\",\"class\":\"text\"}],\"primaryKey\":[],\"foreignKeys\":[]},{\"name\":\"app.t59\",\"columns\":[{\"name\":\"org_id\",\"class\":\"text\"}],\"primaryKey\":[],\"foreignKeys\":[]},{\"name\":\"app.t60\",\"columns\":[{\"name\":\"org_id\",\"class\":\"text\"}],\"primaryKey\":[],\"foreignKeys\":[]},{\"name\":\"app.t61\",\"columns\":[{\"name\":\"org_id\",\"class\":\"text\"}],\"primaryKey\":[],\"foreignKeys\":[]},{\"name\":\"app.t62\",\"columns\":[{\"name\":\"org_id\",\"class\":\"text\"}],\"primaryKey\":[],\"foreignKeys\":[]},{\"name\":\"app.t63\",\"columns\":[{\"name\":\"org_id\",\"class\":\"text\"}],\"primaryKey\":[],\"foreignKeys\":[]},{\"name\":\"app.t64\",\"columns\":[{\"name\":\"org_id\",\"class\":\"text\"}],\"primaryKey\":[],\"foreignKeys\":[]},{\"name\":\"app.t65\",\"columns\":[{\"name\":\"org_id\",\"class\":\"text\"}],\"primaryKey\":[],\"foreignKeys\":[]},{\"name\":\"app.t66\",\"columns\":[{\"name\":\"org_id\",\"class\":\"text\"}],\"primaryKey\":[],\"foreignKeys\":[]},{\"name\":\"app.t67\",\"columns\":[{\"name\":\"org_id\",\"class\":\"text\"}],\"primaryKey\":[],\"foreignKeys\":[]},{\"name\":\"app.t68\",\"columns\":[{\"name\":\"org_id\",\"class\":\"text\"}],\"primaryKey\":[],\"foreignKeys\":[]},{\"name\":\"app.t69\",\"columns\":[{\"name\":\"org_id\",\"class\":\"text\"}],\"primaryKey\":[],\"foreignKeys\":[]},{\"name\":\"app.t70\",\"columns\":[{\"name\":\"org_id\",\"class\":\"text\"}],\"primaryKey\":[],\"foreignKeys\":[]},{\"name\":\"app.t71\",\"columns\":[{\"name\":\"org_id\",\"class\":\"text\"}],\"primaryKey\":[],\"foreignKeys\":[]},{\"name\":\"app.t72\",\"columns\":[{\"name\":\"org_id\",\"class\":\"text\"}],\"primaryKey\":[],\"foreignKeys\":[]},{\"name\":\"app.t73\",\"columns\":[{\"name\":\"org_id\",\"class\":\"text\"}],\"primaryKey\":[],\"foreignKeys\":[]},{\"name\":\"app.t74\",\"columns\":[{\"name\":\"org_id\",\"class\":\"text\"}],\"primaryKey\":[],\"foreignKeys\":[]},{\"name\":\"app.t75\",\"columns\":[{\"name\":\"org_id\",\"class\":\"text\"}],\"primaryKey\":[],\"foreignKeys\":[]},{\"name\":\"app.t76\",\"columns\":[{\"name\":\"org_id\",\"class\":\"text\"}],\"primaryKey\":[],\"foreignKeys\":[]},{\"name\":\"app.t77\",\"columns\":[{\"name\":\"org_id\",\"class\":\"text\"}],\"primaryKey\":[],\"foreignKeys\":[]},{\"name\":\"app.t78\",\"columns\":[{\"name\":\"org_id\",\"class\":\"text\"}],\"primaryKey\":[],\"foreignKeys\":[]},{\"name\":\"app.t79\",\"columns\":[{\"name\":\"org_id\",\"class\":\"text\"}],\"primaryKey\":[],\"foreignKeys\":[]},{\"name\":\"app.t80\",\"columns\":[{\"name\":\"org_id\",\"class\":\"text\"}],\"primaryKey\":[],\"foreignKeys\":[]},{\"name\":\"app.t81\",\"columns\":[{\"name\":\"org_id\",\"class\":\"text\"}],\"primaryKey\":[],\"foreignKeys\":[]},{\"name\":\"app.t82\",\"columns\":[{\"name\":\"org_id\",\"class\":\"text\"}],\"primaryKey\":[],\"foreignKeys\":[]},{\"name\":\"app.t83\",\"columns\":[{\"name\":\"org_id\",\"class\":\"text\"}],\"primaryKey\":[],\"foreignKeys\":[]},{\"name\":\"app.t84\",\"columns\":[{\"name\":\"org_id\",\"class\":\"text\"}],\"primaryKey\":[],\"foreignKeys\":[]},{\"name\":\"app.t85\",\"columns\":[{\"name\":\"org_id\",\"class\":\"text\"}],\"primaryKey\":[],\"foreignKeys\":[]},{\"name\":\"app.t86\",\"columns\":[{\"name\":\"org_id\",\"class\":\"text\"}],\"primaryKey\":[],\"foreignKeys\":[]},{\"name\":\"app.t87\",\"columns\":[{\"name\":\"org_id\",\"class\":\"text\"}],\"primaryKey\":[],\"foreignKeys\":[]},{\"name\":\"app.t88\",\"columns\":[{\"name\":\"org_id\",\"class\":\"text\"}],\"primaryKey\":[],\"foreignKeys\":[]},{\"name\":\"app.t89\",\"columns\":[{\"name\":\"org_id\",\"class\":\"text\"}],\"primaryKey\":[],\"foreignKeys\":[]},{\"name\":\"app.t90\",\"columns\":[{\"name\":\"org_id\",\"class\":\"text\"}],\"primaryKey\":[],\"foreignKeys\":[]},{\"name\":\"app.t91\",\"columns\":[{\"name\":\"org_id\",\"class\":\"text\"}],\"primaryKey\":[],\"foreignKeys\":[]},{\"name\":\"app.t92\",\"columns\":[{\"name\":\"org_id\",\"class\":\"text\"}],\"primaryKey\":[],\"foreignKeys\":[]},{\"name\":\"app.t93\",\"columns\":[{\"name\":\"org_id\",\"class\":\"text\"}],\"primaryKey\":[],\"foreignKeys\":[]},{\"name\":\"app.t94\",\"columns\":[{\"name\":\"org_id\",\"class\":\"text\"}],\"primaryKey\":[],\"foreignKeys\":[]},{\"name\":\"app.t95\",\"columns\":[{\"name\":\"org_id\",\"class\":\"text\"}],\"primaryKey\":[],\"foreignKeys\":[]},{\"name\":\"app.t96\",\"columns\":[{\"name\":\"org_id\",\"class\":\"text\"}],\"primaryKey\":[],\"foreignKeys\":[]},{\"name\":\"app.t97\",\"columns\":[{\"name\":\"org_id\",\"class\":\"text\"}],\"primaryKey\":[],\"foreignKeys\":[]},{\"name\":\"app.t98\",\"columns\":[{\"name\":\"org_id\",\"class\":\"text\"}],\"primaryKey\":[],\"foreignKeys\":[]},{\"name\":\"app.t99\",\"columns\":[{\"name\":\"org_id\",\"class\":\"text\"}],\"primaryKey\":[],\"foreignKeys\":[]},{\"name\":\"app.t100\",\"columns\":[{\"name\":\"org_id\",\"class\":\"text\"}],\"primaryKey\":[],\"foreignKeys\":[]}]}",
+  "problems": [
+   {
+    "path": "/tables",
+    "code": "too_many"
+   }
+  ]
+ },
+ {
+  "name": "11 and more problems",
+  "body": "{\"schemaVersion\":1,\"dialect\":\"postgres\",\"tenantColumn\":\"org_id\",\"tenantValueType\":\"text\",\"tables\":[{\"name\":\"app.t0\",\"columns\":[{\"name\":\"org_id\",\"class\":\"bad\"},{\"name\":\"c0\",\"class\":\"bad\"},{\"name\":\"c1\",\"class\":\"bad\"},{\"name\":\"c2\",\"class\":\"bad\"},{\"name\":\"c3\",\"class\":\"bad\"},{\"name\":\"c4\",\"class\":\"bad\"},{\"name\":\"c5\",\"class\":\"bad\"},{\"name\":\"c6\",\"class\":\"bad\"},{\"name\":\"c7\",\"class\":\"bad\"},{\"name\":\"c8\",\"class\":\"bad\"},{\"name\":\"c9\",\"class\":\"bad\"},{\"name\":\"c10\",\"class\":\"bad\"}],\"primaryKey\":[],\"foreignKeys\":[]}]}",
+  "problems": [
+   {
+    "path": "/tables/0/columns/0/class",
+    "code": "value"
+   },
+   {
+    "path": "/tables/0/columns/1/class",
+    "code": "value"
+   },
+   {
+    "path": "/tables/0/columns/2/class",
+    "code": "value"
+   },
+   {
+    "path": "/tables/0/columns/3/class",
+    "code": "value"
+   },
+   {
+    "path": "/tables/0/columns/4/class",
+    "code": "value"
+   },
+   {
+    "path": "/tables/0/columns/5/class",
+    "code": "value"
+   },
+   {
+    "path": "/tables/0/columns/6/class",
+    "code": "value"
+   },
+   {
+    "path": "/tables/0/columns/7/class",
+    "code": "value"
+   },
+   {
+    "path": "/tables/0/columns/8/class",
+    "code": "value"
+   },
+   {
+    "path": "/tables/0/columns/9/class",
+    "code": "value"
+   }
+  ]
+ },
+ {
+  "name": "16 key columns",
+  "body": "{\"schemaVersion\":1,\"dialect\":\"postgres\",\"tenantColumn\":\"org_id\",\"tenantValueType\":\"text\",\"tables\":[{\"name\":\"app.t0\",\"columns\":[{\"name\":\"org_id\",\"class\":\"text\"},{\"name\":\"c0\",\"class\":\"integer\"},{\"name\":\"c1\",\"class\":\"integer\"},{\"name\":\"c2\",\"class\":\"integer\"},{\"name\":\"c3\",\"class\":\"integer\"},{\"name\":\"c4\",\"class\":\"integer\"},{\"name\":\"c5\",\"class\":\"integer\"},{\"name\":\"c6\",\"class\":\"integer\"},{\"name\":\"c7\",\"class\":\"integer\"},{\"name\":\"c8\",\"class\":\"integer\"},{\"name\":\"c9\",\"class\":\"integer\"},{\"name\":\"c10\",\"class\":\"integer\"},{\"name\":\"c11\",\"class\":\"integer\"},{\"name\":\"c12\",\"class\":\"integer\"},{\"name\":\"c13\",\"class\":\"integer\"},{\"name\":\"c14\",\"class\":\"integer\"},{\"name\":\"c15\",\"class\":\"integer\"},{\"name\":\"c16\",\"class\":\"integer\"}],\"primaryKey\":[\"c0\",\"c1\",\"c2\",\"c3\",\"c4\",\"c5\",\"c6\",\"c7\",\"c8\",\"c9\",\"c10\",\"c11\",\"c12\",\"c13\",\"c14\",\"c15\"],\"foreignKeys\":[{\"columns\":[\"c0\",\"c1\",\"c2\",\"c3\",\"c4\",\"c5\",\"c6\",\"c7\",\"c8\",\"c9\",\"c10\",\"c11\",\"c12\",\"c13\",\"c14\",\"c15\"],\"refTable\":\"app.t0\",\"refColumns\":[\"c0\",\"c1\",\"c2\",\"c3\",\"c4\",\"c5\",\"c6\",\"c7\",\"c8\",\"c9\",\"c10\",\"c11\",\"c12\",\"c13\",\"c14\",\"c15\"]}]}]}",
+  "problems": []
+ },
+ {
+  "name": "17 key columns",
+  "body": "{\"schemaVersion\":1,\"dialect\":\"postgres\",\"tenantColumn\":\"org_id\",\"tenantValueType\":\"text\",\"tables\":[{\"name\":\"app.t0\",\"columns\":[{\"name\":\"org_id\",\"class\":\"text\"},{\"name\":\"c0\",\"class\":\"integer\"},{\"name\":\"c1\",\"class\":\"integer\"},{\"name\":\"c2\",\"class\":\"integer\"},{\"name\":\"c3\",\"class\":\"integer\"},{\"name\":\"c4\",\"class\":\"integer\"},{\"name\":\"c5\",\"class\":\"integer\"},{\"name\":\"c6\",\"class\":\"integer\"},{\"name\":\"c7\",\"class\":\"integer\"},{\"name\":\"c8\",\"class\":\"integer\"},{\"name\":\"c9\",\"class\":\"integer\"},{\"name\":\"c10\",\"class\":\"integer\"},{\"name\":\"c11\",\"class\":\"integer\"},{\"name\":\"c12\",\"class\":\"integer\"},{\"name\":\"c13\",\"class\":\"integer\"},{\"name\":\"c14\",\"class\":\"integer\"},{\"name\":\"c15\",\"class\":\"integer\"},{\"name\":\"c16\",\"class\":\"integer\"}],\"primaryKey\":[\"c0\",\"c1\",\"c2\",\"c3\",\"c4\",\"c5\",\"c6\",\"c7\",\"c8\",\"c9\",\"c10\",\"c11\",\"c12\",\"c13\",\"c14\",\"c15\",\"c16\"],\"foreignKeys\":[{\"columns\":[\"c0\",\"c1\",\"c2\",\"c3\",\"c4\",\"c5\",\"c6\",\"c7\",\"c8\",\"c9\",\"c10\",\"c11\",\"c12\",\"c13\",\"c14\",\"c15\",\"c16\"],\"refTable\":\"app.t0\",\"refColumns\":[\"c0\",\"c1\",\"c2\",\"c3\",\"c4\",\"c5\",\"c6\",\"c7\",\"c8\",\"c9\",\"c10\",\"c11\",\"c12\",\"c13\",\"c14\",\"c15\",\"c16\"]}]}]}",
+  "problems": [
+   {
+    "path": "/tables/0/primaryKey",
+    "code": "too_many"
+   },
+   {
+    "path": "/tables/0/foreignKeys/0/columns",
+    "code": "too_many"
+   },
+   {
+    "path": "/tables/0/foreignKeys/0/refColumns",
+    "code": "too_many"
+   }
+  ]
+ },
+ {
+  "name": "32 foreign keys",
+  "body": "{\"schemaVersion\":1,\"dialect\":\"postgres\",\"tenantColumn\":\"org_id\",\"tenantValueType\":\"text\",\"tables\":[{\"name\":\"app.t0\",\"columns\":[{\"name\":\"org_id\",\"class\":\"text\"},{\"name\":\"c0\",\"class\":\"integer\"}],\"primaryKey\":[],\"foreignKeys\":[{\"columns\":[\"c0\"],\"refTable\":\"app.t0\",\"refColumns\":[\"c0\"]},{\"columns\":[\"c0\"],\"refTable\":\"app.t0\",\"refColumns\":[\"c0\"]},{\"columns\":[\"c0\"],\"refTable\":\"app.t0\",\"refColumns\":[\"c0\"]},{\"columns\":[\"c0\"],\"refTable\":\"app.t0\",\"refColumns\":[\"c0\"]},{\"columns\":[\"c0\"],\"refTable\":\"app.t0\",\"refColumns\":[\"c0\"]},{\"columns\":[\"c0\"],\"refTable\":\"app.t0\",\"refColumns\":[\"c0\"]},{\"columns\":[\"c0\"],\"refTable\":\"app.t0\",\"refColumns\":[\"c0\"]},{\"columns\":[\"c0\"],\"refTable\":\"app.t0\",\"refColumns\":[\"c0\"]},{\"columns\":[\"c0\"],\"refTable\":\"app.t0\",\"refColumns\":[\"c0\"]},{\"columns\":[\"c0\"],\"refTable\":\"app.t0\",\"refColumns\":[\"c0\"]},{\"columns\":[\"c0\"],\"refTable\":\"app.t0\",\"refColumns\":[\"c0\"]},{\"columns\":[\"c0\"],\"refTable\":\"app.t0\",\"refColumns\":[\"c0\"]},{\"columns\":[\"c0\"],\"refTable\":\"app.t0\",\"refColumns\":[\"c0\"]},{\"columns\":[\"c0\"],\"refTable\":\"app.t0\",\"refColumns\":[\"c0\"]},{\"columns\":[\"c0\"],\"refTable\":\"app.t0\",\"refColumns\":[\"c0\"]},{\"columns\":[\"c0\"],\"refTable\":\"app.t0\",\"refColumns\":[\"c0\"]},{\"columns\":[\"c0\"],\"refTable\":\"app.t0\",\"refColumns\":[\"c0\"]},{\"columns\":[\"c0\"],\"refTable\":\"app.t0\",\"refColumns\":[\"c0\"]},{\"columns\":[\"c0\"],\"refTable\":\"app.t0\",\"refColumns\":[\"c0\"]},{\"columns\":[\"c0\"],\"refTable\":\"app.t0\",\"refColumns\":[\"c0\"]},{\"columns\":[\"c0\"],\"refTable\":\"app.t0\",\"refColumns\":[\"c0\"]},{\"columns\":[\"c0\"],\"refTable\":\"app.t0\",\"refColumns\":[\"c0\"]},{\"columns\":[\"c0\"],\"refTable\":\"app.t0\",\"refColumns\":[\"c0\"]},{\"columns\":[\"c0\"],\"refTable\":\"app.t0\",\"refColumns\":[\"c0\"]},{\"columns\":[\"c0\"],\"refTable\":\"app.t0\",\"refColumns\":[\"c0\"]},{\"columns\":[\"c0\"],\"refTable\":\"app.t0\",\"refColumns\":[\"c0\"]},{\"columns\":[\"c0\"],\"refTable\":\"app.t0\",\"refColumns\":[\"c0\"]},{\"columns\":[\"c0\"],\"refTable\":\"app.t0\",\"refColumns\":[\"c0\"]},{\"columns\":[\"c0\"],\"refTable\":\"app.t0\",\"refColumns\":[\"c0\"]},{\"columns\":[\"c0\"],\"refTable\":\"app.t0\",\"refColumns\":[\"c0\"]},{\"columns\":[\"c0\"],\"refTable\":\"app.t0\",\"refColumns\":[\"c0\"]},{\"columns\":[\"c0\"],\"refTable\":\"app.t0\",\"refColumns\":[\"c0\"]}]}]}",
+  "problems": []
+ },
+ {
+  "name": "33 foreign keys",
+  "body": "{\"schemaVersion\":1,\"dialect\":\"postgres\",\"tenantColumn\":\"org_id\",\"tenantValueType\":\"text\",\"tables\":[{\"name\":\"app.t0\",\"columns\":[{\"name\":\"org_id\",\"class\":\"text\"},{\"name\":\"c0\",\"class\":\"integer\"}],\"primaryKey\":[],\"foreignKeys\":[{\"columns\":[\"c0\"],\"refTable\":\"app.t0\",\"refColumns\":[\"c0\"]},{\"columns\":[\"c0\"],\"refTable\":\"app.t0\",\"refColumns\":[\"c0\"]},{\"columns\":[\"c0\"],\"refTable\":\"app.t0\",\"refColumns\":[\"c0\"]},{\"columns\":[\"c0\"],\"refTable\":\"app.t0\",\"refColumns\":[\"c0\"]},{\"columns\":[\"c0\"],\"refTable\":\"app.t0\",\"refColumns\":[\"c0\"]},{\"columns\":[\"c0\"],\"refTable\":\"app.t0\",\"refColumns\":[\"c0\"]},{\"columns\":[\"c0\"],\"refTable\":\"app.t0\",\"refColumns\":[\"c0\"]},{\"columns\":[\"c0\"],\"refTable\":\"app.t0\",\"refColumns\":[\"c0\"]},{\"columns\":[\"c0\"],\"refTable\":\"app.t0\",\"refColumns\":[\"c0\"]},{\"columns\":[\"c0\"],\"refTable\":\"app.t0\",\"refColumns\":[\"c0\"]},{\"columns\":[\"c0\"],\"refTable\":\"app.t0\",\"refColumns\":[\"c0\"]},{\"columns\":[\"c0\"],\"refTable\":\"app.t0\",\"refColumns\":[\"c0\"]},{\"columns\":[\"c0\"],\"refTable\":\"app.t0\",\"refColumns\":[\"c0\"]},{\"columns\":[\"c0\"],\"refTable\":\"app.t0\",\"refColumns\":[\"c0\"]},{\"columns\":[\"c0\"],\"refTable\":\"app.t0\",\"refColumns\":[\"c0\"]},{\"columns\":[\"c0\"],\"refTable\":\"app.t0\",\"refColumns\":[\"c0\"]},{\"columns\":[\"c0\"],\"refTable\":\"app.t0\",\"refColumns\":[\"c0\"]},{\"columns\":[\"c0\"],\"refTable\":\"app.t0\",\"refColumns\":[\"c0\"]},{\"columns\":[\"c0\"],\"refTable\":\"app.t0\",\"refColumns\":[\"c0\"]},{\"columns\":[\"c0\"],\"refTable\":\"app.t0\",\"refColumns\":[\"c0\"]},{\"columns\":[\"c0\"],\"refTable\":\"app.t0\",\"refColumns\":[\"c0\"]},{\"columns\":[\"c0\"],\"refTable\":\"app.t0\",\"refColumns\":[\"c0\"]},{\"columns\":[\"c0\"],\"refTable\":\"app.t0\",\"refColumns\":[\"c0\"]},{\"columns\":[\"c0\"],\"refTable\":\"app.t0\",\"refColumns\":[\"c0\"]},{\"columns\":[\"c0\"],\"refTable\":\"app.t0\",\"refColumns\":[\"c0\"]},{\"columns\":[\"c0\"],\"refTable\":\"app.t0\",\"refColumns\":[\"c0\"]},{\"columns\":[\"c0\"],\"refTable\":\"app.t0\",\"refColumns\":[\"c0\"]},{\"columns\":[\"c0\"],\"refTable\":\"app.t0\",\"refColumns\":[\"c0\"]},{\"columns\":[\"c0\"],\"refTable\":\"app.t0\",\"refColumns\":[\"c0\"]},{\"columns\":[\"c0\"],\"refTable\":\"app.t0\",\"refColumns\":[\"c0\"]},{\"columns\":[\"c0\"],\"refTable\":\"app.t0\",\"refColumns\":[\"c0\"]},{\"columns\":[\"c0\"],\"refTable\":\"app.t0\",\"refColumns\":[\"c0\"]},{\"columns\":[\"c0\"],\"refTable\":\"app.t0\",\"refColumns\":[\"c0\"]}]}]}",
+  "problems": [
+   {
+    "path": "/tables/0/foreignKeys",
+    "code": "too_many"
+   }
+  ]
+ },
+ {
+  "name": "64 columns",
+  "body": "{\"schemaVersion\":1,\"dialect\":\"postgres\",\"tenantColumn\":\"org_id\",\"tenantValueType\":\"text\",\"tables\":[{\"name\":\"app.t0\",\"columns\":[{\"name\":\"org_id\",\"class\":\"text\"},{\"name\":\"c0\",\"class\":\"integer\"},{\"name\":\"c1\",\"class\":\"integer\"},{\"name\":\"c2\",\"class\":\"integer\"},{\"name\":\"c3\",\"class\":\"integer\"},{\"name\":\"c4\",\"class\":\"integer\"},{\"name\":\"c5\",\"class\":\"integer\"},{\"name\":\"c6\",\"class\":\"integer\"},{\"name\":\"c7\",\"class\":\"integer\"},{\"name\":\"c8\",\"class\":\"integer\"},{\"name\":\"c9\",\"class\":\"integer\"},{\"name\":\"c10\",\"class\":\"integer\"},{\"name\":\"c11\",\"class\":\"integer\"},{\"name\":\"c12\",\"class\":\"integer\"},{\"name\":\"c13\",\"class\":\"integer\"},{\"name\":\"c14\",\"class\":\"integer\"},{\"name\":\"c15\",\"class\":\"integer\"},{\"name\":\"c16\",\"class\":\"integer\"},{\"name\":\"c17\",\"class\":\"integer\"},{\"name\":\"c18\",\"class\":\"integer\"},{\"name\":\"c19\",\"class\":\"integer\"},{\"name\":\"c20\",\"class\":\"integer\"},{\"name\":\"c21\",\"class\":\"integer\"},{\"name\":\"c22\",\"class\":\"integer\"},{\"name\":\"c23\",\"class\":\"integer\"},{\"name\":\"c24\",\"class\":\"integer\"},{\"name\":\"c25\",\"class\":\"integer\"},{\"name\":\"c26\",\"class\":\"integer\"},{\"name\":\"c27\",\"class\":\"integer\"},{\"name\":\"c28\",\"class\":\"integer\"},{\"name\":\"c29\",\"class\":\"integer\"},{\"name\":\"c30\",\"class\":\"integer\"},{\"name\":\"c31\",\"class\":\"integer\"},{\"name\":\"c32\",\"class\":\"integer\"},{\"name\":\"c33\",\"class\":\"integer\"},{\"name\":\"c34\",\"class\":\"integer\"},{\"name\":\"c35\",\"class\":\"integer\"},{\"name\":\"c36\",\"class\":\"integer\"},{\"name\":\"c37\",\"class\":\"integer\"},{\"name\":\"c38\",\"class\":\"integer\"},{\"name\":\"c39\",\"class\":\"integer\"},{\"name\":\"c40\",\"class\":\"integer\"},{\"name\":\"c41\",\"class\":\"integer\"},{\"name\":\"c42\",\"class\":\"integer\"},{\"name\":\"c43\",\"class\":\"integer\"},{\"name\":\"c44\",\"class\":\"integer\"},{\"name\":\"c45\",\"class\":\"integer\"},{\"name\":\"c46\",\"class\":\"integer\"},{\"name\":\"c47\",\"class\":\"integer\"},{\"name\":\"c48\",\"class\":\"integer\"},{\"name\":\"c49\",\"class\":\"integer\"},{\"name\":\"c50\",\"class\":\"integer\"},{\"name\":\"c51\",\"class\":\"integer\"},{\"name\":\"c52\",\"class\":\"integer\"},{\"name\":\"c53\",\"class\":\"integer\"},{\"name\":\"c54\",\"class\":\"integer\"},{\"name\":\"c55\",\"class\":\"integer\"},{\"name\":\"c56\",\"class\":\"integer\"},{\"name\":\"c57\",\"class\":\"integer\"},{\"name\":\"c58\",\"class\":\"integer\"},{\"name\":\"c59\",\"class\":\"integer\"},{\"name\":\"c60\",\"class\":\"integer\"},{\"name\":\"c61\",\"class\":\"integer\"},{\"name\":\"c62\",\"class\":\"integer\"}],\"primaryKey\":[],\"foreignKeys\":[]}]}",
+  "problems": []
+ },
+ {
+  "name": "65 columns",
+  "body": "{\"schemaVersion\":1,\"dialect\":\"postgres\",\"tenantColumn\":\"org_id\",\"tenantValueType\":\"text\",\"tables\":[{\"name\":\"app.t0\",\"columns\":[{\"name\":\"org_id\",\"class\":\"text\"},{\"name\":\"c0\",\"class\":\"integer\"},{\"name\":\"c1\",\"class\":\"integer\"},{\"name\":\"c2\",\"class\":\"integer\"},{\"name\":\"c3\",\"class\":\"integer\"},{\"name\":\"c4\",\"class\":\"integer\"},{\"name\":\"c5\",\"class\":\"integer\"},{\"name\":\"c6\",\"class\":\"integer\"},{\"name\":\"c7\",\"class\":\"integer\"},{\"name\":\"c8\",\"class\":\"integer\"},{\"name\":\"c9\",\"class\":\"integer\"},{\"name\":\"c10\",\"class\":\"integer\"},{\"name\":\"c11\",\"class\":\"integer\"},{\"name\":\"c12\",\"class\":\"integer\"},{\"name\":\"c13\",\"class\":\"integer\"},{\"name\":\"c14\",\"class\":\"integer\"},{\"name\":\"c15\",\"class\":\"integer\"},{\"name\":\"c16\",\"class\":\"integer\"},{\"name\":\"c17\",\"class\":\"integer\"},{\"name\":\"c18\",\"class\":\"integer\"},{\"name\":\"c19\",\"class\":\"integer\"},{\"name\":\"c20\",\"class\":\"integer\"},{\"name\":\"c21\",\"class\":\"integer\"},{\"name\":\"c22\",\"class\":\"integer\"},{\"name\":\"c23\",\"class\":\"integer\"},{\"name\":\"c24\",\"class\":\"integer\"},{\"name\":\"c25\",\"class\":\"integer\"},{\"name\":\"c26\",\"class\":\"integer\"},{\"name\":\"c27\",\"class\":\"integer\"},{\"name\":\"c28\",\"class\":\"integer\"},{\"name\":\"c29\",\"class\":\"integer\"},{\"name\":\"c30\",\"class\":\"integer\"},{\"name\":\"c31\",\"class\":\"integer\"},{\"name\":\"c32\",\"class\":\"integer\"},{\"name\":\"c33\",\"class\":\"integer\"},{\"name\":\"c34\",\"class\":\"integer\"},{\"name\":\"c35\",\"class\":\"integer\"},{\"name\":\"c36\",\"class\":\"integer\"},{\"name\":\"c37\",\"class\":\"integer\"},{\"name\":\"c38\",\"class\":\"integer\"},{\"name\":\"c39\",\"class\":\"integer\"},{\"name\":\"c40\",\"class\":\"integer\"},{\"name\":\"c41\",\"class\":\"integer\"},{\"name\":\"c42\",\"class\":\"integer\"},{\"name\":\"c43\",\"class\":\"integer\"},{\"name\":\"c44\",\"class\":\"integer\"},{\"name\":\"c45\",\"class\":\"integer\"},{\"name\":\"c46\",\"class\":\"integer\"},{\"name\":\"c47\",\"class\":\"integer\"},{\"name\":\"c48\",\"class\":\"integer\"},{\"name\":\"c49\",\"class\":\"integer\"},{\"name\":\"c50\",\"class\":\"integer\"},{\"name\":\"c51\",\"class\":\"integer\"},{\"name\":\"c52\",\"class\":\"integer\"},{\"name\":\"c53\",\"class\":\"integer\"},{\"name\":\"c54\",\"class\":\"integer\"},{\"name\":\"c55\",\"class\":\"integer\"},{\"name\":\"c56\",\"class\":\"integer\"},{\"name\":\"c57\",\"class\":\"integer\"},{\"name\":\"c58\",\"class\":\"integer\"},{\"name\":\"c59\",\"class\":\"integer\"},{\"name\":\"c60\",\"class\":\"integer\"},{\"name\":\"c61\",\"class\":\"integer\"},{\"name\":\"c62\",\"class\":\"integer\"},{\"name\":\"c63\",\"class\":\"integer\"}],\"primaryKey\":[],\"foreignKeys\":[]}]}",
+  "problems": [
+   {
+    "path": "/tables/0/columns",
+    "code": "too_many"
+   }
+  ]
+ },
+ {
+  "name": "a class outside the vocabulary",
+  "body": "{\"schemaVersion\":1,\"dialect\":\"postgres\",\"tenantColumn\":\"org_id\",\"tenantValueType\":\"text\",\"tables\":[{\"name\":\"app.users\",\"columns\":[{\"name\":\"id\",\"class\":\"bigint\"},{\"name\":\"org_id\",\"class\":\"text\"}],\"primaryKey\":[\"id\"],\"foreignKeys\":[]},{\"name\":\"app.posts\",\"columns\":[{\"name\":\"id\",\"class\":\"integer\"},{\"name\":\"org_id\",\"class\":\"text\"},{\"name\":\"user_id\",\"class\":\"integer\"}],\"primaryKey\":[\"id\"],\"foreignKeys\":[{\"columns\":[\"user_id\"],\"refTable\":\"app.users\",\"refColumns\":[\"id\"]}]}]}",
+  "problems": [
+   {
+    "path": "/tables/0/columns/0/class",
+    "code": "value"
+   }
+  ]
+ },
+ {
+  "name": "a column with 64 bytes",
+  "body": "{\"schemaVersion\":1,\"dialect\":\"postgres\",\"tenantColumn\":\"org_id\",\"tenantValueType\":\"text\",\"tables\":[{\"name\":\"app.users\",\"columns\":[{\"name\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"class\":\"integer\"},{\"name\":\"org_id\",\"class\":\"text\"}],\"primaryKey\":[\"id\"],\"foreignKeys\":[]},{\"name\":\"app.posts\",\"columns\":[{\"name\":\"id\",\"class\":\"integer\"},{\"name\":\"org_id\",\"class\":\"text\"},{\"name\":\"user_id\",\"class\":\"integer\"}],\"primaryKey\":[\"id\"],\"foreignKeys\":[{\"columns\":[\"user_id\"],\"refTable\":\"app.users\",\"refColumns\":[\"id\"]}]}]}",
+  "problems": [
+   {
+    "path": "/tables/0/columns/0/name",
+    "code": "value"
+   }
+  ]
+ },
+ {
+  "name": "a column with a comment mark",
+  "body": "{\"schemaVersion\":1,\"dialect\":\"postgres\",\"tenantColumn\":\"org_id\",\"tenantValueType\":\"text\",\"tables\":[{\"name\":\"app.users\",\"columns\":[{\"name\":\"a--b\",\"class\":\"integer\"},{\"name\":\"org_id\",\"class\":\"text\"}],\"primaryKey\":[\"id\"],\"foreignKeys\":[]},{\"name\":\"app.posts\",\"columns\":[{\"name\":\"id\",\"class\":\"integer\"},{\"name\":\"org_id\",\"class\":\"text\"},{\"name\":\"user_id\",\"class\":\"integer\"}],\"primaryKey\":[\"id\"],\"foreignKeys\":[{\"columns\":[\"user_id\"],\"refTable\":\"app.users\",\"refColumns\":[\"id\"]}]}]}",
+  "problems": [
+   {
+    "path": "/tables/0/columns/0/name",
+    "code": "value"
+   }
+  ]
+ },
+ {
+  "name": "a column with a dot",
+  "body": "{\"schemaVersion\":1,\"dialect\":\"postgres\",\"tenantColumn\":\"org_id\",\"tenantValueType\":\"text\",\"tables\":[{\"name\":\"app.users\",\"columns\":[{\"name\":\"a.b\",\"class\":\"integer\"},{\"name\":\"org_id\",\"class\":\"text\"}],\"primaryKey\":[\"id\"],\"foreignKeys\":[]},{\"name\":\"app.posts\",\"columns\":[{\"name\":\"id\",\"class\":\"integer\"},{\"name\":\"org_id\",\"class\":\"text\"},{\"name\":\"user_id\",\"class\":\"integer\"}],\"primaryKey\":[\"id\"],\"foreignKeys\":[{\"columns\":[\"user_id\"],\"refTable\":\"app.users\",\"refColumns\":[\"id\"]}]}]}",
+  "problems": [
+   {
+    "path": "/tables/0/columns/0/name",
+    "code": "value"
+   }
+  ]
+ },
+ {
+  "name": "a column with a leading digit",
+  "body": "{\"schemaVersion\":1,\"dialect\":\"postgres\",\"tenantColumn\":\"org_id\",\"tenantValueType\":\"text\",\"tables\":[{\"name\":\"app.users\",\"columns\":[{\"name\":\"1a\",\"class\":\"integer\"},{\"name\":\"org_id\",\"class\":\"text\"}],\"primaryKey\":[\"id\"],\"foreignKeys\":[]},{\"name\":\"app.posts\",\"columns\":[{\"name\":\"id\",\"class\":\"integer\"},{\"name\":\"org_id\",\"class\":\"text\"},{\"name\":\"user_id\",\"class\":\"integer\"}],\"primaryKey\":[\"id\"],\"foreignKeys\":[{\"columns\":[\"user_id\"],\"refTable\":\"app.users\",\"refColumns\":[\"id\"]}]}]}",
+  "problems": [
+   {
+    "path": "/tables/0/columns/0/name",
+    "code": "value"
+   }
+  ]
+ },
+ {
+  "name": "a column with a letter outside ASCII",
+  "body": "{\"schemaVersion\":1,\"dialect\":\"postgres\",\"tenantColumn\":\"org_id\",\"tenantValueType\":\"text\",\"tables\":[{\"name\":\"app.users\",\"columns\":[{\"name\":\"ä\",\"class\":\"integer\"},{\"name\":\"org_id\",\"class\":\"text\"}],\"primaryKey\":[\"id\"],\"foreignKeys\":[]},{\"name\":\"app.posts\",\"columns\":[{\"name\":\"id\",\"class\":\"integer\"},{\"name\":\"org_id\",\"class\":\"text\"},{\"name\":\"user_id\",\"class\":\"integer\"}],\"primaryKey\":[\"id\"],\"foreignKeys\":[{\"columns\":[\"user_id\"],\"refTable\":\"app.users\",\"refColumns\":[\"id\"]}]}]}",
+  "problems": [
+   {
+    "path": "/tables/0/columns/0/name",
+    "code": "value"
+   }
+  ]
+ },
+ {
+  "name": "a column with a quote",
+  "body": "{\"schemaVersion\":1,\"dialect\":\"postgres\",\"tenantColumn\":\"org_id\",\"tenantValueType\":\"text\",\"tables\":[{\"name\":\"app.users\",\"columns\":[{\"name\":\"a\\\"b\",\"class\":\"integer\"},{\"name\":\"org_id\",\"class\":\"text\"}],\"primaryKey\":[\"id\"],\"foreignKeys\":[]},{\"name\":\"app.posts\",\"columns\":[{\"name\":\"id\",\"class\":\"integer\"},{\"name\":\"org_id\",\"class\":\"text\"},{\"name\":\"user_id\",\"class\":\"integer\"}],\"primaryKey\":[\"id\"],\"foreignKeys\":[{\"columns\":[\"user_id\"],\"refTable\":\"app.users\",\"refColumns\":[\"id\"]}]}]}",
+  "problems": [
+   {
+    "path": "/tables/0/columns/0/name",
+    "code": "value"
+   }
+  ]
+ },
+ {
+  "name": "a column with a semicolon",
+  "body": "{\"schemaVersion\":1,\"dialect\":\"postgres\",\"tenantColumn\":\"org_id\",\"tenantValueType\":\"text\",\"tables\":[{\"name\":\"app.users\",\"columns\":[{\"name\":\"a;b\",\"class\":\"integer\"},{\"name\":\"org_id\",\"class\":\"text\"}],\"primaryKey\":[\"id\"],\"foreignKeys\":[]},{\"name\":\"app.posts\",\"columns\":[{\"name\":\"id\",\"class\":\"integer\"},{\"name\":\"org_id\",\"class\":\"text\"},{\"name\":\"user_id\",\"class\":\"integer\"}],\"primaryKey\":[\"id\"],\"foreignKeys\":[{\"columns\":[\"user_id\"],\"refTable\":\"app.users\",\"refColumns\":[\"id\"]}]}]}",
+  "problems": [
+   {
+    "path": "/tables/0/columns/0/name",
+    "code": "value"
+   }
+  ]
+ },
+ {
+  "name": "a column with a space",
+  "body": "{\"schemaVersion\":1,\"dialect\":\"postgres\",\"tenantColumn\":\"org_id\",\"tenantValueType\":\"text\",\"tables\":[{\"name\":\"app.users\",\"columns\":[{\"name\":\"a b\",\"class\":\"integer\"},{\"name\":\"org_id\",\"class\":\"text\"}],\"primaryKey\":[\"id\"],\"foreignKeys\":[]},{\"name\":\"app.posts\",\"columns\":[{\"name\":\"id\",\"class\":\"integer\"},{\"name\":\"org_id\",\"class\":\"text\"},{\"name\":\"user_id\",\"class\":\"integer\"}],\"primaryKey\":[\"id\"],\"foreignKeys\":[{\"columns\":[\"user_id\"],\"refTable\":\"app.users\",\"refColumns\":[\"id\"]}]}]}",
+  "problems": [
+   {
+    "path": "/tables/0/columns/0/name",
+    "code": "value"
+   }
+  ]
+ },
+ {
+  "name": "a column with an apostrophe",
+  "body": "{\"schemaVersion\":1,\"dialect\":\"postgres\",\"tenantColumn\":\"org_id\",\"tenantValueType\":\"text\",\"tables\":[{\"name\":\"app.users\",\"columns\":[{\"name\":\"a'b\",\"class\":\"integer\"},{\"name\":\"org_id\",\"class\":\"text\"}],\"primaryKey\":[\"id\"],\"foreignKeys\":[]},{\"name\":\"app.posts\",\"columns\":[{\"name\":\"id\",\"class\":\"integer\"},{\"name\":\"org_id\",\"class\":\"text\"},{\"name\":\"user_id\",\"class\":\"integer\"}],\"primaryKey\":[\"id\"],\"foreignKeys\":[{\"columns\":[\"user_id\"],\"refTable\":\"app.users\",\"refColumns\":[\"id\"]}]}]}",
+  "problems": [
+   {
+    "path": "/tables/0/columns/0/name",
+    "code": "value"
+   }
+  ]
+ },
+ {
+  "name": "a column with nothing",
+  "body": "{\"schemaVersion\":1,\"dialect\":\"postgres\",\"tenantColumn\":\"org_id\",\"tenantValueType\":\"text\",\"tables\":[{\"name\":\"app.users\",\"columns\":[{\"name\":\"\",\"class\":\"integer\"},{\"name\":\"org_id\",\"class\":\"text\"}],\"primaryKey\":[\"id\"],\"foreignKeys\":[]},{\"name\":\"app.posts\",\"columns\":[{\"name\":\"id\",\"class\":\"integer\"},{\"name\":\"org_id\",\"class\":\"text\"},{\"name\":\"user_id\",\"class\":\"integer\"}],\"primaryKey\":[\"id\"],\"foreignKeys\":[{\"columns\":[\"user_id\"],\"refTable\":\"app.users\",\"refColumns\":[\"id\"]}]}]}",
+  "problems": [
+   {
+    "path": "/tables/0/columns/0/name",
+    "code": "value"
+   }
+  ]
+ },
+ {
+  "name": "a foreign key names no column",
+  "body": "{\"schemaVersion\":1,\"dialect\":\"postgres\",\"tenantColumn\":\"org_id\",\"tenantValueType\":\"text\",\"tables\":[{\"name\":\"app.users\",\"columns\":[{\"name\":\"id\",\"class\":\"integer\"},{\"name\":\"org_id\",\"class\":\"text\"}],\"primaryKey\":[\"id\"],\"foreignKeys\":[]},{\"name\":\"app.posts\",\"columns\":[{\"name\":\"id\",\"class\":\"integer\"},{\"name\":\"org_id\",\"class\":\"text\"},{\"name\":\"user_id\",\"class\":\"integer\"}],\"primaryKey\":[\"id\"],\"foreignKeys\":[{\"columns\":[\"nope\"],\"refTable\":\"app.users\",\"refColumns\":[\"id\"]}]}]}",
+  "problems": [
+   {
+    "path": "/tables/1/foreignKeys/0/columns/0",
+    "code": "unknown_column"
+   }
+  ]
+ },
+ {
+  "name": "a foreign key names no column of the other table",
+  "body": "{\"schemaVersion\":1,\"dialect\":\"postgres\",\"tenantColumn\":\"org_id\",\"tenantValueType\":\"text\",\"tables\":[{\"name\":\"app.users\",\"columns\":[{\"name\":\"id\",\"class\":\"integer\"},{\"name\":\"org_id\",\"class\":\"text\"}],\"primaryKey\":[\"id\"],\"foreignKeys\":[]},{\"name\":\"app.posts\",\"columns\":[{\"name\":\"id\",\"class\":\"integer\"},{\"name\":\"org_id\",\"class\":\"text\"},{\"name\":\"user_id\",\"class\":\"integer\"}],\"primaryKey\":[\"id\"],\"foreignKeys\":[{\"columns\":[\"user_id\"],\"refTable\":\"app.users\",\"refColumns\":[\"user_id\"]}]}]}",
+  "problems": [
+   {
+    "path": "/tables/1/foreignKeys/0/refColumns/0",
+    "code": "unknown_column"
+   }
+  ]
+ },
+ {
+  "name": "a foreign key names no table",
+  "body": "{\"schemaVersion\":1,\"dialect\":\"postgres\",\"tenantColumn\":\"org_id\",\"tenantValueType\":\"text\",\"tables\":[{\"name\":\"app.users\",\"columns\":[{\"name\":\"id\",\"class\":\"integer\"},{\"name\":\"org_id\",\"class\":\"text\"}],\"primaryKey\":[\"id\"],\"foreignKeys\":[]},{\"name\":\"app.posts\",\"columns\":[{\"name\":\"id\",\"class\":\"integer\"},{\"name\":\"org_id\",\"class\":\"text\"},{\"name\":\"user_id\",\"class\":\"integer\"}],\"primaryKey\":[\"id\"],\"foreignKeys\":[{\"columns\":[\"user_id\"],\"refTable\":\"app.nope\",\"refColumns\":[\"id\"]}]}]}",
+  "problems": [
+   {
+    "path": "/tables/1/foreignKeys/0/refTable",
+    "code": "unknown_table"
+   }
+  ]
+ },
+ {
+  "name": "a foreign key of two lengths",
+  "body": "{\"schemaVersion\":1,\"dialect\":\"postgres\",\"tenantColumn\":\"org_id\",\"tenantValueType\":\"text\",\"tables\":[{\"name\":\"app.users\",\"columns\":[{\"name\":\"id\",\"class\":\"integer\"},{\"name\":\"org_id\",\"class\":\"text\"}],\"primaryKey\":[\"id\"],\"foreignKeys\":[]},{\"name\":\"app.posts\",\"columns\":[{\"name\":\"id\",\"class\":\"integer\"},{\"name\":\"org_id\",\"class\":\"text\"},{\"name\":\"user_id\",\"class\":\"integer\"}],\"primaryKey\":[\"id\"],\"foreignKeys\":[{\"columns\":[\"user_id\",\"org_id\"],\"refTable\":\"app.users\",\"refColumns\":[\"id\"]}]}]}",
+  "problems": [
+   {
+    "path": "/tables/1/foreignKeys/0/refColumns",
+    "code": "wrong_length"
+   }
+  ]
+ },
+ {
+  "name": "a foreign key without columns",
+  "body": "{\"schemaVersion\":1,\"dialect\":\"postgres\",\"tenantColumn\":\"org_id\",\"tenantValueType\":\"text\",\"tables\":[{\"name\":\"app.users\",\"columns\":[{\"name\":\"id\",\"class\":\"integer\"},{\"name\":\"org_id\",\"class\":\"text\"}],\"primaryKey\":[\"id\"],\"foreignKeys\":[]},{\"name\":\"app.posts\",\"columns\":[{\"name\":\"id\",\"class\":\"integer\"},{\"name\":\"org_id\",\"class\":\"text\"},{\"name\":\"user_id\",\"class\":\"integer\"}],\"primaryKey\":[\"id\"],\"foreignKeys\":[{\"columns\":[],\"refTable\":\"app.users\",\"refColumns\":[\"id\"]}]}]}",
+  "problems": [
+   {
+    "path": "/tables/1/foreignKeys/0/columns",
+    "code": "too_few"
+   }
+  ]
+ },
+ {
+  "name": "a list",
+  "body": "[]",
+  "problems": [
+   {
+    "path": "",
+    "code": "wrong_type"
+   }
+  ]
+ },
+ {
+  "name": "a lone surrogate",
+  "body": "{\"schemaVersion\":1,\"dialect\":\"postgres\",\"tenantColumn\":\"org_id\",\"tenantValueType\":\"text\",\"tables\":[{\"name\":\"app.\\ud800\",\"columns\":[{\"name\":\"id\",\"class\":\"integer\"},{\"name\":\"org_id\",\"class\":\"text\"}],\"primaryKey\":[\"id\"],\"foreignKeys\":[]},{\"name\":\"app.posts\",\"columns\":[{\"name\":\"id\",\"class\":\"integer\"},{\"name\":\"org_id\",\"class\":\"text\"},{\"name\":\"user_id\",\"class\":\"integer\"}],\"primaryKey\":[\"id\"],\"foreignKeys\":[{\"columns\":[\"user_id\"],\"refTable\":\"app.users\",\"refColumns\":[\"id\"]}]}]}",
+  "problems": [
+   {
+    "path": "",
+    "code": "syntax"
+   }
+  ]
+ },
+ {
+  "name": "a member in another case",
+  "body": "{\"schemaVersion\":1,\"Dialect\":\"postgres\",\"tenantColumn\":\"org_id\",\"tenantValueType\":\"text\",\"tables\":[{\"name\":\"app.users\",\"columns\":[{\"name\":\"id\",\"class\":\"integer\"},{\"name\":\"org_id\",\"class\":\"text\"}],\"primaryKey\":[\"id\"],\"foreignKeys\":[]},{\"name\":\"app.posts\",\"columns\":[{\"name\":\"id\",\"class\":\"integer\"},{\"name\":\"org_id\",\"class\":\"text\"},{\"name\":\"user_id\",\"class\":\"integer\"}],\"primaryKey\":[\"id\"],\"foreignKeys\":[{\"columns\":[\"user_id\"],\"refTable\":\"app.users\",\"refColumns\":[\"id\"]}]}]}",
+  "problems": [
+   {
+    "path": "",
+    "code": "unknown_member"
+   },
+   {
+    "path": "/dialect",
+    "code": "missing_member"
+   }
+  ]
+ },
+ {
+  "name": "a primary key names no column",
+  "body": "{\"schemaVersion\":1,\"dialect\":\"postgres\",\"tenantColumn\":\"org_id\",\"tenantValueType\":\"text\",\"tables\":[{\"name\":\"app.users\",\"columns\":[{\"name\":\"id\",\"class\":\"integer\"},{\"name\":\"org_id\",\"class\":\"text\"}],\"primaryKey\":[\"id\",\"nope\"],\"foreignKeys\":[]},{\"name\":\"app.posts\",\"columns\":[{\"name\":\"id\",\"class\":\"integer\"},{\"name\":\"org_id\",\"class\":\"text\"},{\"name\":\"user_id\",\"class\":\"integer\"}],\"primaryKey\":[\"id\"],\"foreignKeys\":[{\"columns\":[\"user_id\"],\"refTable\":\"app.users\",\"refColumns\":[\"id\"]}]}]}",
+  "problems": [
+   {
+    "path": "/tables/0/primaryKey/1",
+    "code": "unknown_column"
+   }
+  ]
+ },
+ {
+  "name": "a repeated column name",
+  "body": "{\"schemaVersion\":1,\"dialect\":\"postgres\",\"tenantColumn\":\"org_id\",\"tenantValueType\":\"text\",\"tables\":[{\"name\":\"app.users\",\"columns\":[{\"name\":\"id\",\"class\":\"integer\"},{\"name\":\"org_id\",\"class\":\"text\"}],\"primaryKey\":[\"id\"],\"foreignKeys\":[]},{\"name\":\"app.posts\",\"columns\":[{\"name\":\"id\",\"class\":\"integer\"},{\"name\":\"org_id\",\"class\":\"text\"},{\"name\":\"id\",\"class\":\"integer\"}],\"primaryKey\":[\"id\"],\"foreignKeys\":[{\"columns\":[\"user_id\"],\"refTable\":\"app.users\",\"refColumns\":[\"id\"]}]}]}",
+  "problems": [
+   {
+    "path": "/tables/1/columns/2/name",
+    "code": "duplicate"
+   },
+   {
+    "path": "/tables/1/foreignKeys/0/columns/0",
+    "code": "unknown_column"
+   }
+  ]
+ },
+ {
+  "name": "a repeated table name",
+  "body": "{\"schemaVersion\":1,\"dialect\":\"postgres\",\"tenantColumn\":\"org_id\",\"tenantValueType\":\"text\",\"tables\":[{\"name\":\"app.users\",\"columns\":[{\"name\":\"id\",\"class\":\"integer\"},{\"name\":\"org_id\",\"class\":\"text\"}],\"primaryKey\":[\"id\"],\"foreignKeys\":[]},{\"name\":\"app.users\",\"columns\":[{\"name\":\"id\",\"class\":\"integer\"},{\"name\":\"org_id\",\"class\":\"text\"},{\"name\":\"user_id\",\"class\":\"integer\"}],\"primaryKey\":[\"id\"],\"foreignKeys\":[{\"columns\":[\"user_id\"],\"refTable\":\"app.users\",\"refColumns\":[\"id\"]}]}]}",
+  "problems": [
+   {
+    "path": "/tables/1/name",
+    "code": "duplicate"
+   }
+  ]
+ },
+ {
+  "name": "a table with 64 bytes",
+  "body": "{\"schemaVersion\":1,\"dialect\":\"postgres\",\"tenantColumn\":\"org_id\",\"tenantValueType\":\"text\",\"tables\":[{\"name\":\"app.aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"columns\":[{\"name\":\"id\",\"class\":\"integer\"},{\"name\":\"org_id\",\"class\":\"text\"}],\"primaryKey\":[\"id\"],\"foreignKeys\":[]},{\"name\":\"app.posts\",\"columns\":[{\"name\":\"id\",\"class\":\"integer\"},{\"name\":\"org_id\",\"class\":\"text\"},{\"name\":\"user_id\",\"class\":\"integer\"}],\"primaryKey\":[\"id\"],\"foreignKeys\":[{\"columns\":[\"user_id\"],\"refTable\":\"app.users\",\"refColumns\":[\"id\"]}]}]}",
+  "problems": [
+   {
+    "path": "/tables/0/name",
+    "code": "value"
+   }
+  ]
+ },
+ {
+  "name": "a table with a comment mark",
+  "body": "{\"schemaVersion\":1,\"dialect\":\"postgres\",\"tenantColumn\":\"org_id\",\"tenantValueType\":\"text\",\"tables\":[{\"name\":\"app.a--b\",\"columns\":[{\"name\":\"id\",\"class\":\"integer\"},{\"name\":\"org_id\",\"class\":\"text\"}],\"primaryKey\":[\"id\"],\"foreignKeys\":[]},{\"name\":\"app.posts\",\"columns\":[{\"name\":\"id\",\"class\":\"integer\"},{\"name\":\"org_id\",\"class\":\"text\"},{\"name\":\"user_id\",\"class\":\"integer\"}],\"primaryKey\":[\"id\"],\"foreignKeys\":[{\"columns\":[\"user_id\"],\"refTable\":\"app.users\",\"refColumns\":[\"id\"]}]}]}",
+  "problems": [
+   {
+    "path": "/tables/0/name",
+    "code": "value"
+   }
+  ]
+ },
+ {
+  "name": "a table with a dot",
+  "body": "{\"schemaVersion\":1,\"dialect\":\"postgres\",\"tenantColumn\":\"org_id\",\"tenantValueType\":\"text\",\"tables\":[{\"name\":\"app.a.b\",\"columns\":[{\"name\":\"id\",\"class\":\"integer\"},{\"name\":\"org_id\",\"class\":\"text\"}],\"primaryKey\":[\"id\"],\"foreignKeys\":[]},{\"name\":\"app.posts\",\"columns\":[{\"name\":\"id\",\"class\":\"integer\"},{\"name\":\"org_id\",\"class\":\"text\"},{\"name\":\"user_id\",\"class\":\"integer\"}],\"primaryKey\":[\"id\"],\"foreignKeys\":[{\"columns\":[\"user_id\"],\"refTable\":\"app.users\",\"refColumns\":[\"id\"]}]}]}",
+  "problems": [
+   {
+    "path": "/tables/0/name",
+    "code": "value"
+   }
+  ]
+ },
+ {
+  "name": "a table with a leading digit",
+  "body": "{\"schemaVersion\":1,\"dialect\":\"postgres\",\"tenantColumn\":\"org_id\",\"tenantValueType\":\"text\",\"tables\":[{\"name\":\"app.1a\",\"columns\":[{\"name\":\"id\",\"class\":\"integer\"},{\"name\":\"org_id\",\"class\":\"text\"}],\"primaryKey\":[\"id\"],\"foreignKeys\":[]},{\"name\":\"app.posts\",\"columns\":[{\"name\":\"id\",\"class\":\"integer\"},{\"name\":\"org_id\",\"class\":\"text\"},{\"name\":\"user_id\",\"class\":\"integer\"}],\"primaryKey\":[\"id\"],\"foreignKeys\":[{\"columns\":[\"user_id\"],\"refTable\":\"app.users\",\"refColumns\":[\"id\"]}]}]}",
+  "problems": [
+   {
+    "path": "/tables/0/name",
+    "code": "value"
+   }
+  ]
+ },
+ {
+  "name": "a table with a letter outside ASCII",
+  "body": "{\"schemaVersion\":1,\"dialect\":\"postgres\",\"tenantColumn\":\"org_id\",\"tenantValueType\":\"text\",\"tables\":[{\"name\":\"app.ä\",\"columns\":[{\"name\":\"id\",\"class\":\"integer\"},{\"name\":\"org_id\",\"class\":\"text\"}],\"primaryKey\":[\"id\"],\"foreignKeys\":[]},{\"name\":\"app.posts\",\"columns\":[{\"name\":\"id\",\"class\":\"integer\"},{\"name\":\"org_id\",\"class\":\"text\"},{\"name\":\"user_id\",\"class\":\"integer\"}],\"primaryKey\":[\"id\"],\"foreignKeys\":[{\"columns\":[\"user_id\"],\"refTable\":\"app.users\",\"refColumns\":[\"id\"]}]}]}",
+  "problems": [
+   {
+    "path": "/tables/0/name",
+    "code": "value"
+   }
+  ]
+ },
+ {
+  "name": "a table with a quote",
+  "body": "{\"schemaVersion\":1,\"dialect\":\"postgres\",\"tenantColumn\":\"org_id\",\"tenantValueType\":\"text\",\"tables\":[{\"name\":\"app.a\\\"b\",\"columns\":[{\"name\":\"id\",\"class\":\"integer\"},{\"name\":\"org_id\",\"class\":\"text\"}],\"primaryKey\":[\"id\"],\"foreignKeys\":[]},{\"name\":\"app.posts\",\"columns\":[{\"name\":\"id\",\"class\":\"integer\"},{\"name\":\"org_id\",\"class\":\"text\"},{\"name\":\"user_id\",\"class\":\"integer\"}],\"primaryKey\":[\"id\"],\"foreignKeys\":[{\"columns\":[\"user_id\"],\"refTable\":\"app.users\",\"refColumns\":[\"id\"]}]}]}",
+  "problems": [
+   {
+    "path": "/tables/0/name",
+    "code": "value"
+   }
+  ]
+ },
+ {
+  "name": "a table with a semicolon",
+  "body": "{\"schemaVersion\":1,\"dialect\":\"postgres\",\"tenantColumn\":\"org_id\",\"tenantValueType\":\"text\",\"tables\":[{\"name\":\"app.a;b\",\"columns\":[{\"name\":\"id\",\"class\":\"integer\"},{\"name\":\"org_id\",\"class\":\"text\"}],\"primaryKey\":[\"id\"],\"foreignKeys\":[]},{\"name\":\"app.posts\",\"columns\":[{\"name\":\"id\",\"class\":\"integer\"},{\"name\":\"org_id\",\"class\":\"text\"},{\"name\":\"user_id\",\"class\":\"integer\"}],\"primaryKey\":[\"id\"],\"foreignKeys\":[{\"columns\":[\"user_id\"],\"refTable\":\"app.users\",\"refColumns\":[\"id\"]}]}]}",
+  "problems": [
+   {
+    "path": "/tables/0/name",
+    "code": "value"
+   }
+  ]
+ },
+ {
+  "name": "a table with a space",
+  "body": "{\"schemaVersion\":1,\"dialect\":\"postgres\",\"tenantColumn\":\"org_id\",\"tenantValueType\":\"text\",\"tables\":[{\"name\":\"app.a b\",\"columns\":[{\"name\":\"id\",\"class\":\"integer\"},{\"name\":\"org_id\",\"class\":\"text\"}],\"primaryKey\":[\"id\"],\"foreignKeys\":[]},{\"name\":\"app.posts\",\"columns\":[{\"name\":\"id\",\"class\":\"integer\"},{\"name\":\"org_id\",\"class\":\"text\"},{\"name\":\"user_id\",\"class\":\"integer\"}],\"primaryKey\":[\"id\"],\"foreignKeys\":[{\"columns\":[\"user_id\"],\"refTable\":\"app.users\",\"refColumns\":[\"id\"]}]}]}",
+  "problems": [
+   {
+    "path": "/tables/0/name",
+    "code": "value"
+   }
+  ]
+ },
+ {
+  "name": "a table with an apostrophe",
+  "body": "{\"schemaVersion\":1,\"dialect\":\"postgres\",\"tenantColumn\":\"org_id\",\"tenantValueType\":\"text\",\"tables\":[{\"name\":\"app.a'b\",\"columns\":[{\"name\":\"id\",\"class\":\"integer\"},{\"name\":\"org_id\",\"class\":\"text\"}],\"primaryKey\":[\"id\"],\"foreignKeys\":[]},{\"name\":\"app.posts\",\"columns\":[{\"name\":\"id\",\"class\":\"integer\"},{\"name\":\"org_id\",\"class\":\"text\"},{\"name\":\"user_id\",\"class\":\"integer\"}],\"primaryKey\":[\"id\"],\"foreignKeys\":[{\"columns\":[\"user_id\"],\"refTable\":\"app.users\",\"refColumns\":[\"id\"]}]}]}",
+  "problems": [
+   {
+    "path": "/tables/0/name",
+    "code": "value"
+   }
+  ]
+ },
+ {
+  "name": "a table with nothing",
+  "body": "{\"schemaVersion\":1,\"dialect\":\"postgres\",\"tenantColumn\":\"org_id\",\"tenantValueType\":\"text\",\"tables\":[{\"name\":\"app.\",\"columns\":[{\"name\":\"id\",\"class\":\"integer\"},{\"name\":\"org_id\",\"class\":\"text\"}],\"primaryKey\":[\"id\"],\"foreignKeys\":[]},{\"name\":\"app.posts\",\"columns\":[{\"name\":\"id\",\"class\":\"integer\"},{\"name\":\"org_id\",\"class\":\"text\"},{\"name\":\"user_id\",\"class\":\"integer\"}],\"primaryKey\":[\"id\"],\"foreignKeys\":[{\"columns\":[\"user_id\"],\"refTable\":\"app.users\",\"refColumns\":[\"id\"]}]}]}",
+  "problems": [
+   {
+    "path": "/tables/0/name",
+    "code": "value"
+   }
+  ]
+ },
+ {
+  "name": "a table without a schema",
+  "body": "{\"schemaVersion\":1,\"dialect\":\"postgres\",\"tenantColumn\":\"org_id\",\"tenantValueType\":\"text\",\"tables\":[{\"name\":\"users\",\"columns\":[{\"name\":\"id\",\"class\":\"integer\"},{\"name\":\"org_id\",\"class\":\"text\"}],\"primaryKey\":[\"id\"],\"foreignKeys\":[]},{\"name\":\"app.posts\",\"columns\":[{\"name\":\"id\",\"class\":\"integer\"},{\"name\":\"org_id\",\"class\":\"text\"},{\"name\":\"user_id\",\"class\":\"integer\"}],\"primaryKey\":[\"id\"],\"foreignKeys\":[{\"columns\":[\"user_id\"],\"refTable\":\"app.users\",\"refColumns\":[\"id\"]}]}]}",
+  "problems": [
+   {
+    "path": "/tables/0/name",
+    "code": "value"
+   }
+  ]
+ },
+ {
+  "name": "a table without the tenant column",
+  "body": "{\"schemaVersion\":1,\"dialect\":\"postgres\",\"tenantColumn\":\"org_id\",\"tenantValueType\":\"text\",\"tables\":[{\"name\":\"app.users\",\"columns\":[{\"name\":\"id\",\"class\":\"integer\"}],\"primaryKey\":[\"id\"],\"foreignKeys\":[]},{\"name\":\"app.posts\",\"columns\":[{\"name\":\"id\",\"class\":\"integer\"},{\"name\":\"org_id\",\"class\":\"text\"},{\"name\":\"user_id\",\"class\":\"integer\"}],\"primaryKey\":[\"id\"],\"foreignKeys\":[{\"columns\":[\"user_id\"],\"refTable\":\"app.users\",\"refColumns\":[\"id\"]}]}]}",
+  "problems": [
+   {
+    "path": "/tables/0/columns",
+    "code": "missing_tenant_column"
+   }
+  ]
+ },
+ {
+  "name": "a tenant column with 64 bytes",
+  "body": "{\"schemaVersion\":1,\"dialect\":\"postgres\",\"tenantColumn\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"tenantValueType\":\"text\",\"tables\":[{\"name\":\"app.users\",\"columns\":[{\"name\":\"id\",\"class\":\"integer\"},{\"name\":\"org_id\",\"class\":\"text\"}],\"primaryKey\":[\"id\"],\"foreignKeys\":[]},{\"name\":\"app.posts\",\"columns\":[{\"name\":\"id\",\"class\":\"integer\"},{\"name\":\"org_id\",\"class\":\"text\"},{\"name\":\"user_id\",\"class\":\"integer\"}],\"primaryKey\":[\"id\"],\"foreignKeys\":[{\"columns\":[\"user_id\"],\"refTable\":\"app.users\",\"refColumns\":[\"id\"]}]}]}",
+  "problems": [
+   {
+    "path": "/tenantColumn",
+    "code": "value"
+   }
+  ]
+ },
+ {
+  "name": "a tenant column with a comment mark",
+  "body": "{\"schemaVersion\":1,\"dialect\":\"postgres\",\"tenantColumn\":\"a--b\",\"tenantValueType\":\"text\",\"tables\":[{\"name\":\"app.users\",\"columns\":[{\"name\":\"id\",\"class\":\"integer\"},{\"name\":\"org_id\",\"class\":\"text\"}],\"primaryKey\":[\"id\"],\"foreignKeys\":[]},{\"name\":\"app.posts\",\"columns\":[{\"name\":\"id\",\"class\":\"integer\"},{\"name\":\"org_id\",\"class\":\"text\"},{\"name\":\"user_id\",\"class\":\"integer\"}],\"primaryKey\":[\"id\"],\"foreignKeys\":[{\"columns\":[\"user_id\"],\"refTable\":\"app.users\",\"refColumns\":[\"id\"]}]}]}",
+  "problems": [
+   {
+    "path": "/tenantColumn",
+    "code": "value"
+   }
+  ]
+ },
+ {
+  "name": "a tenant column with a dot",
+  "body": "{\"schemaVersion\":1,\"dialect\":\"postgres\",\"tenantColumn\":\"a.b\",\"tenantValueType\":\"text\",\"tables\":[{\"name\":\"app.users\",\"columns\":[{\"name\":\"id\",\"class\":\"integer\"},{\"name\":\"org_id\",\"class\":\"text\"}],\"primaryKey\":[\"id\"],\"foreignKeys\":[]},{\"name\":\"app.posts\",\"columns\":[{\"name\":\"id\",\"class\":\"integer\"},{\"name\":\"org_id\",\"class\":\"text\"},{\"name\":\"user_id\",\"class\":\"integer\"}],\"primaryKey\":[\"id\"],\"foreignKeys\":[{\"columns\":[\"user_id\"],\"refTable\":\"app.users\",\"refColumns\":[\"id\"]}]}]}",
+  "problems": [
+   {
+    "path": "/tenantColumn",
+    "code": "value"
+   }
+  ]
+ },
+ {
+  "name": "a tenant column with a leading digit",
+  "body": "{\"schemaVersion\":1,\"dialect\":\"postgres\",\"tenantColumn\":\"1a\",\"tenantValueType\":\"text\",\"tables\":[{\"name\":\"app.users\",\"columns\":[{\"name\":\"id\",\"class\":\"integer\"},{\"name\":\"org_id\",\"class\":\"text\"}],\"primaryKey\":[\"id\"],\"foreignKeys\":[]},{\"name\":\"app.posts\",\"columns\":[{\"name\":\"id\",\"class\":\"integer\"},{\"name\":\"org_id\",\"class\":\"text\"},{\"name\":\"user_id\",\"class\":\"integer\"}],\"primaryKey\":[\"id\"],\"foreignKeys\":[{\"columns\":[\"user_id\"],\"refTable\":\"app.users\",\"refColumns\":[\"id\"]}]}]}",
+  "problems": [
+   {
+    "path": "/tenantColumn",
+    "code": "value"
+   }
+  ]
+ },
+ {
+  "name": "a tenant column with a letter outside ASCII",
+  "body": "{\"schemaVersion\":1,\"dialect\":\"postgres\",\"tenantColumn\":\"ä\",\"tenantValueType\":\"text\",\"tables\":[{\"name\":\"app.users\",\"columns\":[{\"name\":\"id\",\"class\":\"integer\"},{\"name\":\"org_id\",\"class\":\"text\"}],\"primaryKey\":[\"id\"],\"foreignKeys\":[]},{\"name\":\"app.posts\",\"columns\":[{\"name\":\"id\",\"class\":\"integer\"},{\"name\":\"org_id\",\"class\":\"text\"},{\"name\":\"user_id\",\"class\":\"integer\"}],\"primaryKey\":[\"id\"],\"foreignKeys\":[{\"columns\":[\"user_id\"],\"refTable\":\"app.users\",\"refColumns\":[\"id\"]}]}]}",
+  "problems": [
+   {
+    "path": "/tenantColumn",
+    "code": "value"
+   }
+  ]
+ },
+ {
+  "name": "a tenant column with a quote",
+  "body": "{\"schemaVersion\":1,\"dialect\":\"postgres\",\"tenantColumn\":\"a\\\"b\",\"tenantValueType\":\"text\",\"tables\":[{\"name\":\"app.users\",\"columns\":[{\"name\":\"id\",\"class\":\"integer\"},{\"name\":\"org_id\",\"class\":\"text\"}],\"primaryKey\":[\"id\"],\"foreignKeys\":[]},{\"name\":\"app.posts\",\"columns\":[{\"name\":\"id\",\"class\":\"integer\"},{\"name\":\"org_id\",\"class\":\"text\"},{\"name\":\"user_id\",\"class\":\"integer\"}],\"primaryKey\":[\"id\"],\"foreignKeys\":[{\"columns\":[\"user_id\"],\"refTable\":\"app.users\",\"refColumns\":[\"id\"]}]}]}",
+  "problems": [
+   {
+    "path": "/tenantColumn",
+    "code": "value"
+   }
+  ]
+ },
+ {
+  "name": "a tenant column with a semicolon",
+  "body": "{\"schemaVersion\":1,\"dialect\":\"postgres\",\"tenantColumn\":\"a;b\",\"tenantValueType\":\"text\",\"tables\":[{\"name\":\"app.users\",\"columns\":[{\"name\":\"id\",\"class\":\"integer\"},{\"name\":\"org_id\",\"class\":\"text\"}],\"primaryKey\":[\"id\"],\"foreignKeys\":[]},{\"name\":\"app.posts\",\"columns\":[{\"name\":\"id\",\"class\":\"integer\"},{\"name\":\"org_id\",\"class\":\"text\"},{\"name\":\"user_id\",\"class\":\"integer\"}],\"primaryKey\":[\"id\"],\"foreignKeys\":[{\"columns\":[\"user_id\"],\"refTable\":\"app.users\",\"refColumns\":[\"id\"]}]}]}",
+  "problems": [
+   {
+    "path": "/tenantColumn",
+    "code": "value"
+   }
+  ]
+ },
+ {
+  "name": "a tenant column with a space",
+  "body": "{\"schemaVersion\":1,\"dialect\":\"postgres\",\"tenantColumn\":\"a b\",\"tenantValueType\":\"text\",\"tables\":[{\"name\":\"app.users\",\"columns\":[{\"name\":\"id\",\"class\":\"integer\"},{\"name\":\"org_id\",\"class\":\"text\"}],\"primaryKey\":[\"id\"],\"foreignKeys\":[]},{\"name\":\"app.posts\",\"columns\":[{\"name\":\"id\",\"class\":\"integer\"},{\"name\":\"org_id\",\"class\":\"text\"},{\"name\":\"user_id\",\"class\":\"integer\"}],\"primaryKey\":[\"id\"],\"foreignKeys\":[{\"columns\":[\"user_id\"],\"refTable\":\"app.users\",\"refColumns\":[\"id\"]}]}]}",
+  "problems": [
+   {
+    "path": "/tenantColumn",
+    "code": "value"
+   }
+  ]
+ },
+ {
+  "name": "a tenant column with an apostrophe",
+  "body": "{\"schemaVersion\":1,\"dialect\":\"postgres\",\"tenantColumn\":\"a'b\",\"tenantValueType\":\"text\",\"tables\":[{\"name\":\"app.users\",\"columns\":[{\"name\":\"id\",\"class\":\"integer\"},{\"name\":\"org_id\",\"class\":\"text\"}],\"primaryKey\":[\"id\"],\"foreignKeys\":[]},{\"name\":\"app.posts\",\"columns\":[{\"name\":\"id\",\"class\":\"integer\"},{\"name\":\"org_id\",\"class\":\"text\"},{\"name\":\"user_id\",\"class\":\"integer\"}],\"primaryKey\":[\"id\"],\"foreignKeys\":[{\"columns\":[\"user_id\"],\"refTable\":\"app.users\",\"refColumns\":[\"id\"]}]}]}",
+  "problems": [
+   {
+    "path": "/tenantColumn",
+    "code": "value"
+   }
+  ]
+ },
+ {
+  "name": "a tenant column with nothing",
+  "body": "{\"schemaVersion\":1,\"dialect\":\"postgres\",\"tenantColumn\":\"\",\"tenantValueType\":\"text\",\"tables\":[{\"name\":\"app.users\",\"columns\":[{\"name\":\"id\",\"class\":\"integer\"},{\"name\":\"org_id\",\"class\":\"text\"}],\"primaryKey\":[\"id\"],\"foreignKeys\":[]},{\"name\":\"app.posts\",\"columns\":[{\"name\":\"id\",\"class\":\"integer\"},{\"name\":\"org_id\",\"class\":\"text\"},{\"name\":\"user_id\",\"class\":\"integer\"}],\"primaryKey\":[\"id\"],\"foreignKeys\":[{\"columns\":[\"user_id\"],\"refTable\":\"app.users\",\"refColumns\":[\"id\"]}]}]}",
+  "problems": [
+   {
+    "path": "/tenantColumn",
+    "code": "value"
+   }
+  ]
+ },
+ {
+  "name": "a tenant of int64 in a integer column on mariadb",
+  "body": "{\"schemaVersion\":1,\"dialect\":\"mariadb\",\"tenantColumn\":\"org_id\",\"tenantValueType\":\"int64\",\"tables\":[{\"name\":\"app.t0\",\"columns\":[{\"name\":\"org_id\",\"class\":\"integer\"}],\"primaryKey\":[],\"foreignKeys\":[]}]}",
+  "problems": []
+ },
+ {
+  "name": "a tenant of int64 in a integer column on mysql",
+  "body": "{\"schemaVersion\":1,\"dialect\":\"mysql\",\"tenantColumn\":\"org_id\",\"tenantValueType\":\"int64\",\"tables\":[{\"name\":\"app.t0\",\"columns\":[{\"name\":\"org_id\",\"class\":\"integer\"}],\"primaryKey\":[],\"foreignKeys\":[]}]}",
+  "problems": []
+ },
+ {
+  "name": "a tenant of int64 in a integer column on postgres",
+  "body": "{\"schemaVersion\":1,\"dialect\":\"postgres\",\"tenantColumn\":\"org_id\",\"tenantValueType\":\"int64\",\"tables\":[{\"name\":\"app.t0\",\"columns\":[{\"name\":\"org_id\",\"class\":\"integer\"}],\"primaryKey\":[],\"foreignKeys\":[]}]}",
+  "problems": []
+ },
+ {
+  "name": "a tenant of int64 in a text column on mariadb",
+  "body": "{\"schemaVersion\":1,\"dialect\":\"mariadb\",\"tenantColumn\":\"org_id\",\"tenantValueType\":\"int64\",\"tables\":[{\"name\":\"app.t0\",\"columns\":[{\"name\":\"org_id\",\"class\":\"text\"}],\"primaryKey\":[],\"foreignKeys\":[]}]}",
+  "problems": [
+   {
+    "path": "/tables/0/columns/0/class",
+    "code": "tenant_class"
+   }
+  ]
+ },
+ {
+  "name": "a tenant of int64 in a text column on mysql",
+  "body": "{\"schemaVersion\":1,\"dialect\":\"mysql\",\"tenantColumn\":\"org_id\",\"tenantValueType\":\"int64\",\"tables\":[{\"name\":\"app.t0\",\"columns\":[{\"name\":\"org_id\",\"class\":\"text\"}],\"primaryKey\":[],\"foreignKeys\":[]}]}",
+  "problems": [
+   {
+    "path": "/tables/0/columns/0/class",
+    "code": "tenant_class"
+   }
+  ]
+ },
+ {
+  "name": "a tenant of int64 in a text column on postgres",
+  "body": "{\"schemaVersion\":1,\"dialect\":\"postgres\",\"tenantColumn\":\"org_id\",\"tenantValueType\":\"int64\",\"tables\":[{\"name\":\"app.t0\",\"columns\":[{\"name\":\"org_id\",\"class\":\"text\"}],\"primaryKey\":[],\"foreignKeys\":[]}]}",
+  "problems": [
+   {
+    "path": "/tables/0/columns/0/class",
+    "code": "tenant_class"
+   }
+  ]
+ },
+ {
+  "name": "a tenant of text in a text column on mariadb",
+  "body": "{\"schemaVersion\":1,\"dialect\":\"mariadb\",\"tenantColumn\":\"org_id\",\"tenantValueType\":\"text\",\"tables\":[{\"name\":\"app.t0\",\"columns\":[{\"name\":\"org_id\",\"class\":\"text\"}],\"primaryKey\":[],\"foreignKeys\":[]}]}",
+  "problems": []
+ },
+ {
+  "name": "a tenant of text in a text column on mysql",
+  "body": "{\"schemaVersion\":1,\"dialect\":\"mysql\",\"tenantColumn\":\"org_id\",\"tenantValueType\":\"text\",\"tables\":[{\"name\":\"app.t0\",\"columns\":[{\"name\":\"org_id\",\"class\":\"text\"}],\"primaryKey\":[],\"foreignKeys\":[]}]}",
+  "problems": []
+ },
+ {
+  "name": "a tenant of text in a text column on postgres",
+  "body": "{\"schemaVersion\":1,\"dialect\":\"postgres\",\"tenantColumn\":\"org_id\",\"tenantValueType\":\"text\",\"tables\":[{\"name\":\"app.t0\",\"columns\":[{\"name\":\"org_id\",\"class\":\"text\"}],\"primaryKey\":[],\"foreignKeys\":[]}]}",
+  "problems": []
+ },
+ {
+  "name": "a tenant of text in a uuid column on mariadb",
+  "body": "{\"schemaVersion\":1,\"dialect\":\"mariadb\",\"tenantColumn\":\"org_id\",\"tenantValueType\":\"text\",\"tables\":[{\"name\":\"app.t0\",\"columns\":[{\"name\":\"org_id\",\"class\":\"uuid\"}],\"primaryKey\":[],\"foreignKeys\":[]}]}",
+  "problems": [
+   {
+    "path": "/tables/0/columns/0/class",
+    "code": "tenant_class"
+   }
+  ]
+ },
+ {
+  "name": "a tenant of text in a uuid column on mysql",
+  "body": "{\"schemaVersion\":1,\"dialect\":\"mysql\",\"tenantColumn\":\"org_id\",\"tenantValueType\":\"text\",\"tables\":[{\"name\":\"app.t0\",\"columns\":[{\"name\":\"org_id\",\"class\":\"uuid\"}],\"primaryKey\":[],\"foreignKeys\":[]}]}",
+  "problems": [
+   {
+    "path": "/tables/0/columns/0/class",
+    "code": "tenant_class"
+   }
+  ]
+ },
+ {
+  "name": "a tenant of text in a uuid column on postgres",
+  "body": "{\"schemaVersion\":1,\"dialect\":\"postgres\",\"tenantColumn\":\"org_id\",\"tenantValueType\":\"text\",\"tables\":[{\"name\":\"app.t0\",\"columns\":[{\"name\":\"org_id\",\"class\":\"uuid\"}],\"primaryKey\":[],\"foreignKeys\":[]}]}",
+  "problems": [
+   {
+    "path": "/tables/0/columns/0/class",
+    "code": "tenant_class"
+   }
+  ]
+ },
+ {
+  "name": "a tenant of uuid in a text column on mariadb",
+  "body": "{\"schemaVersion\":1,\"dialect\":\"mariadb\",\"tenantColumn\":\"org_id\",\"tenantValueType\":\"uuid\",\"tables\":[{\"name\":\"app.t0\",\"columns\":[{\"name\":\"org_id\",\"class\":\"text\"}],\"primaryKey\":[],\"foreignKeys\":[]}]}",
+  "problems": []
+ },
+ {
+  "name": "a tenant of uuid in a text column on mysql",
+  "body": "{\"schemaVersion\":1,\"dialect\":\"mysql\",\"tenantColumn\":\"org_id\",\"tenantValueType\":\"uuid\",\"tables\":[{\"name\":\"app.t0\",\"columns\":[{\"name\":\"org_id\",\"class\":\"text\"}],\"primaryKey\":[],\"foreignKeys\":[]}]}",
+  "problems": []
+ },
+ {
+  "name": "a tenant of uuid in a text column on postgres",
+  "body": "{\"schemaVersion\":1,\"dialect\":\"postgres\",\"tenantColumn\":\"org_id\",\"tenantValueType\":\"uuid\",\"tables\":[{\"name\":\"app.t0\",\"columns\":[{\"name\":\"org_id\",\"class\":\"text\"}],\"primaryKey\":[],\"foreignKeys\":[]}]}",
+  "problems": [
+   {
+    "path": "/tables/0/columns/0/class",
+    "code": "tenant_class"
+   }
+  ]
+ },
+ {
+  "name": "a tenant of uuid in a uuid column on mariadb",
+  "body": "{\"schemaVersion\":1,\"dialect\":\"mariadb\",\"tenantColumn\":\"org_id\",\"tenantValueType\":\"uuid\",\"tables\":[{\"name\":\"app.t0\",\"columns\":[{\"name\":\"org_id\",\"class\":\"uuid\"}],\"primaryKey\":[],\"foreignKeys\":[]}]}",
+  "problems": [
+   {
+    "path": "/tables/0/columns/0/class",
+    "code": "tenant_class"
+   }
+  ]
+ },
+ {
+  "name": "a tenant of uuid in a uuid column on mysql",
+  "body": "{\"schemaVersion\":1,\"dialect\":\"mysql\",\"tenantColumn\":\"org_id\",\"tenantValueType\":\"uuid\",\"tables\":[{\"name\":\"app.t0\",\"columns\":[{\"name\":\"org_id\",\"class\":\"uuid\"}],\"primaryKey\":[],\"foreignKeys\":[]}]}",
+  "problems": [
+   {
+    "path": "/tables/0/columns/0/class",
+    "code": "tenant_class"
+   }
+  ]
+ },
+ {
+  "name": "a tenant of uuid in a uuid column on postgres",
+  "body": "{\"schemaVersion\":1,\"dialect\":\"postgres\",\"tenantColumn\":\"org_id\",\"tenantValueType\":\"uuid\",\"tables\":[{\"name\":\"app.t0\",\"columns\":[{\"name\":\"org_id\",\"class\":\"uuid\"}],\"primaryKey\":[],\"foreignKeys\":[]}]}",
+  "problems": []
+ },
+ {
+  "name": "accepted",
+  "body": "{\"schemaVersion\":1,\"dialect\":\"postgres\",\"tenantColumn\":\"org_id\",\"tenantValueType\":\"text\",\"tables\":[{\"name\":\"app.users\",\"columns\":[{\"name\":\"id\",\"class\":\"integer\"},{\"name\":\"org_id\",\"class\":\"text\"}],\"primaryKey\":[\"id\"],\"foreignKeys\":[]},{\"name\":\"app.posts\",\"columns\":[{\"name\":\"id\",\"class\":\"integer\"},{\"name\":\"org_id\",\"class\":\"text\"},{\"name\":\"user_id\",\"class\":\"integer\"}],\"primaryKey\":[\"id\"],\"foreignKeys\":[{\"columns\":[\"user_id\"],\"refTable\":\"app.users\",\"refColumns\":[\"id\"]}]}]}",
+  "problems": []
+ },
+ {
+  "name": "accepted with an escaped name",
+  "body": "{\"schemaVersion\":1,\"dialect\":\"postgres\",\"tenantColumn\":\"\\u006frg_id\",\"tenantValueType\":\"text\",\"tables\":[{\"name\":\"app.users\",\"columns\":[{\"name\":\"id\",\"class\":\"integer\"},{\"name\":\"org_id\",\"class\":\"text\"}],\"primaryKey\":[\"id\"],\"foreignKeys\":[]},{\"name\":\"app.posts\",\"columns\":[{\"name\":\"id\",\"class\":\"integer\"},{\"name\":\"org_id\",\"class\":\"text\"},{\"name\":\"user_id\",\"class\":\"integer\"}],\"primaryKey\":[\"id\"],\"foreignKeys\":[{\"columns\":[\"user_id\"],\"refTable\":\"app.users\",\"refColumns\":[\"id\"]}]}]}",
+  "problems": []
+ },
+ {
+  "name": "accepted with white space",
+  "body": " \n{\"schemaVersion\":1 ,\t\"dialect\":\"postgres\" ,\t\"tenantColumn\":\"org_id\" ,\t\"tenantValueType\":\"text\" ,\t\"tables\":[{\"name\":\"app.users\" ,\t\"columns\":[{\"name\":\"id\" ,\t\"class\":\"integer\"} ,\t{\"name\":\"org_id\" ,\t\"class\":\"text\"}] ,\t\"primaryKey\":[\"id\"] ,\t\"foreignKeys\":[]} ,\t{\"name\":\"app.posts\" ,\t\"columns\":[{\"name\":\"id\" ,\t\"class\":\"integer\"} ,\t{\"name\":\"org_id\" ,\t\"class\":\"text\"} ,\t{\"name\":\"user_id\" ,\t\"class\":\"integer\"}] ,\t\"primaryKey\":[\"id\"] ,\t\"foreignKeys\":[{\"columns\":[\"user_id\"] ,\t\"refTable\":\"app.users\" ,\t\"refColumns\":[\"id\"]}]}]}\r\n",
+  "problems": []
+ },
+ {
+  "name": "data after the value",
+  "body": "{\"schemaVersion\":1,\"dialect\":\"postgres\",\"tenantColumn\":\"org_id\",\"tenantValueType\":\"text\",\"tables\":[{\"name\":\"app.users\",\"columns\":[{\"name\":\"id\",\"class\":\"integer\"},{\"name\":\"org_id\",\"class\":\"text\"}],\"primaryKey\":[\"id\"],\"foreignKeys\":[]},{\"name\":\"app.posts\",\"columns\":[{\"name\":\"id\",\"class\":\"integer\"},{\"name\":\"org_id\",\"class\":\"text\"},{\"name\":\"user_id\",\"class\":\"integer\"}],\"primaryKey\":[\"id\"],\"foreignKeys\":[{\"columns\":[\"user_id\"],\"refTable\":\"app.users\",\"refColumns\":[\"id\"]}]}]}{}",
+  "problems": [
+   {
+    "path": "",
+    "code": "syntax"
+   }
+  ]
+ },
+ {
+  "name": "depth 7",
+  "body": "{\"schemaVersion\":1,\"dialect\":\"postgres\",\"tenantColumn\":\"org_id\",\"tenantValueType\":\"text\",\"tables\":[{\"name\":\"app.users\",\"columns\":[{\"name\":\"id\",\"class\":\"integer\"},{\"name\":\"org_id\",\"class\":\"text\"}],\"primaryKey\":[\"id\"],\"foreignKeys\":[]},{\"name\":\"app.posts\",\"columns\":[{\"name\":\"id\",\"class\":\"integer\"},{\"name\":\"org_id\",\"class\":\"text\"},{\"name\":\"user_id\",\"class\":\"integer\"}],\"primaryKey\":[\"id\"],\"foreignKeys\":[{\"columns\":[[\"user_id\"]],\"refTable\":\"app.users\",\"refColumns\":[\"id\"]}]}]}",
+  "problems": [
+   {
+    "path": "",
+    "code": "too_deep"
+   }
+  ]
+ },
+ {
+  "name": "dialect null",
+  "body": "{\"schemaVersion\":1,\"dialect\":null,\"tenantColumn\":\"org_id\",\"tenantValueType\":\"text\",\"tables\":[{\"name\":\"app.users\",\"columns\":[{\"name\":\"id\",\"class\":\"integer\"},{\"name\":\"org_id\",\"class\":\"text\"}],\"primaryKey\":[\"id\"],\"foreignKeys\":[]},{\"name\":\"app.posts\",\"columns\":[{\"name\":\"id\",\"class\":\"integer\"},{\"name\":\"org_id\",\"class\":\"text\"},{\"name\":\"user_id\",\"class\":\"integer\"}],\"primaryKey\":[\"id\"],\"foreignKeys\":[{\"columns\":[\"user_id\"],\"refTable\":\"app.users\",\"refColumns\":[\"id\"]}]}]}",
+  "problems": [
+   {
+    "path": "/dialect",
+    "code": "wrong_type"
+   }
+  ]
+ },
+ {
+  "name": "empty",
+  "problems": [
+   {
+    "path": "",
+    "code": "syntax"
+   }
+  ]
+ },
+ {
+  "name": "invalid UTF-8",
+  "bodyBase64": "eyJzY2hlbWFWZXJzaW9uIjoxLCJkaWFsZWN0IjoicG9zdGdyZXMiLCJ0ZW5hbnRDb2x1bW4iOiJvcmdfaWQiLCJ0ZW5hbnRWYWx1ZVR5cGUiOiJ0ZXh0IiwidGFibGVzIjpbeyJuYW1lIjoiYXBwLv91c2VycyIsImNvbHVtbnMiOlt7Im5hbWUiOiJpZCIsImNsYXNzIjoiaW50ZWdlciJ9LHsibmFtZSI6Im9yZ19pZCIsImNsYXNzIjoidGV4dCJ9XSwicHJpbWFyeUtleSI6WyJpZCJdLCJmb3JlaWduS2V5cyI6W119LHsibmFtZSI6ImFwcC5wb3N0cyIsImNvbHVtbnMiOlt7Im5hbWUiOiJpZCIsImNsYXNzIjoiaW50ZWdlciJ9LHsibmFtZSI6Im9yZ19pZCIsImNsYXNzIjoidGV4dCJ9LHsibmFtZSI6InVzZXJfaWQiLCJjbGFzcyI6ImludGVnZXIifV0sInByaW1hcnlLZXkiOlsiaWQiXSwiZm9yZWlnbktleXMiOlt7ImNvbHVtbnMiOlsidXNlcl9pZCJdLCJyZWZUYWJsZSI6ImFwcC51c2VycyIsInJlZkNvbHVtbnMiOlsiaWQiXX1dfV19",
+  "problems": [
+   {
+    "path": "",
+    "code": "syntax"
+   }
+  ]
+ },
+ {
+  "name": "names of 63 bytes",
+  "body": "{\"schemaVersion\":1,\"dialect\":\"postgres\",\"tenantColumn\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"tenantValueType\":\"text\",\"tables\":[{\"name\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa.aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"columns\":[{\"name\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"class\":\"text\"}],\"primaryKey\":[],\"foreignKeys\":[]}]}",
+  "problems": []
+ },
+ {
+  "name": "no JSON",
+  "body": "SELECT 1",
+  "problems": [
+   {
+    "path": "",
+    "code": "syntax"
+   }
+  ]
+ },
+ {
+  "name": "no members",
+  "body": "{}",
+  "problems": [
+   {
+    "path": "/schemaVersion",
+    "code": "missing_member"
+   },
+   {
+    "path": "/dialect",
+    "code": "missing_member"
+   },
+   {
+    "path": "/tenantColumn",
+    "code": "missing_member"
+   },
+   {
+    "path": "/tenantValueType",
+    "code": "missing_member"
+   },
+   {
+    "path": "/tables",
+    "code": "missing_member"
+   }
+  ]
+ },
+ {
+  "name": "null",
+  "body": "null",
+  "problems": [
+   {
+    "path": "",
+    "code": "wrong_type"
+   }
+  ]
+ },
+ {
+  "name": "repeated member at the top",
+  "body": "{\"schemaVersion\":1,\"dialect\":\"postgres\",\"dialect\":\"mysql\",\"tenantColumn\":\"org_id\",\"tenantValueType\":\"text\",\"tables\":[{\"name\":\"app.users\",\"columns\":[{\"name\":\"id\",\"class\":\"integer\"},{\"name\":\"org_id\",\"class\":\"text\"}],\"primaryKey\":[\"id\"],\"foreignKeys\":[]},{\"name\":\"app.posts\",\"columns\":[{\"name\":\"id\",\"class\":\"integer\"},{\"name\":\"org_id\",\"class\":\"text\"},{\"name\":\"user_id\",\"class\":\"integer\"}],\"primaryKey\":[\"id\"],\"foreignKeys\":[{\"columns\":[\"user_id\"],\"refTable\":\"app.users\",\"refColumns\":[\"id\"]}]}]}",
+  "problems": [
+   {
+    "path": "/dialect",
+    "code": "duplicate_member"
+   }
+  ]
+ },
+ {
+  "name": "repeated member of a table",
+  "body": "{\"schemaVersion\":1,\"dialect\":\"postgres\",\"tenantColumn\":\"org_id\",\"tenantValueType\":\"text\",\"tables\":[{\"name\":\"app.users\",\"name\":\"app.users\",\"columns\":[{\"name\":\"id\",\"class\":\"integer\"},{\"name\":\"org_id\",\"class\":\"text\"}],\"primaryKey\":[\"id\"],\"foreignKeys\":[]},{\"name\":\"app.posts\",\"columns\":[{\"name\":\"id\",\"class\":\"integer\"},{\"name\":\"org_id\",\"class\":\"text\"},{\"name\":\"user_id\",\"class\":\"integer\"}],\"primaryKey\":[\"id\"],\"foreignKeys\":[{\"columns\":[\"user_id\"],\"refTable\":\"app.users\",\"refColumns\":[\"id\"]}]}]}",
+  "problems": [
+   {
+    "path": "/tables/0/name",
+    "code": "duplicate_member"
+   }
+  ]
+ },
+ {
+  "name": "repeated member with an escape",
+  "body": "{\"schemaVersion\":1,\"dialect\":\"postgres\",\"tenantColumn\":\"org_id\",\"tenantValueType\":\"text\",\"tables\":[{\"name\":\"app.users\",\"columns\":[{\"name\":\"id\",\"class\":\"integer\",\"cl\\u0061ss\":\"text\"},{\"name\":\"org_id\",\"class\":\"text\"}],\"primaryKey\":[\"id\"],\"foreignKeys\":[]},{\"name\":\"app.posts\",\"columns\":[{\"name\":\"id\",\"class\":\"integer\"},{\"name\":\"org_id\",\"class\":\"text\"},{\"name\":\"user_id\",\"class\":\"integer\"}],\"primaryKey\":[\"id\"],\"foreignKeys\":[{\"columns\":[\"user_id\"],\"refTable\":\"app.users\",\"refColumns\":[\"id\"]}]}]}",
+  "problems": [
+   {
+    "path": "/tables/0/columns/0/class",
+    "code": "duplicate_member"
+   }
+  ]
+ },
+ {
+  "name": "schema PG_Toast on postgres",
+  "body": "{\"schemaVersion\":1,\"dialect\":\"postgres\",\"tenantColumn\":\"org_id\",\"tenantValueType\":\"text\",\"tables\":[{\"name\":\"PG_Toast.users\",\"columns\":[{\"name\":\"id\",\"class\":\"integer\"},{\"name\":\"org_id\",\"class\":\"text\"}],\"primaryKey\":[\"id\"],\"foreignKeys\":[]},{\"name\":\"app.posts\",\"columns\":[{\"name\":\"id\",\"class\":\"integer\"},{\"name\":\"org_id\",\"class\":\"text\"},{\"name\":\"user_id\",\"class\":\"integer\"}],\"primaryKey\":[\"id\"],\"foreignKeys\":[{\"columns\":[\"user_id\"],\"refTable\":\"PG_Toast.users\",\"refColumns\":[\"id\"]}]}]}",
+  "problems": [
+   {
+    "path": "/tables/0/name",
+    "code": "value"
+   }
+  ]
+ },
+ {
+  "name": "schema Performance_Schema on mysql",
+  "body": "{\"schemaVersion\":1,\"dialect\":\"mysql\",\"tenantColumn\":\"org_id\",\"tenantValueType\":\"text\",\"tables\":[{\"name\":\"Performance_Schema.users\",\"columns\":[{\"name\":\"id\",\"class\":\"integer\"},{\"name\":\"org_id\",\"class\":\"text\"}],\"primaryKey\":[\"id\"],\"foreignKeys\":[]},{\"name\":\"app.posts\",\"columns\":[{\"name\":\"id\",\"class\":\"integer\"},{\"name\":\"org_id\",\"class\":\"text\"},{\"name\":\"user_id\",\"class\":\"integer\"}],\"primaryKey\":[\"id\"],\"foreignKeys\":[{\"columns\":[\"user_id\"],\"refTable\":\"Performance_Schema.users\",\"refColumns\":[\"id\"]}]}]}",
+  "problems": [
+   {
+    "path": "/tables/0/name",
+    "code": "value"
+   }
+  ]
+ },
+ {
+  "name": "schema information_schema on mariadb",
+  "body": "{\"schemaVersion\":1,\"dialect\":\"mariadb\",\"tenantColumn\":\"org_id\",\"tenantValueType\":\"text\",\"tables\":[{\"name\":\"information_schema.users\",\"columns\":[{\"name\":\"id\",\"class\":\"integer\"},{\"name\":\"org_id\",\"class\":\"text\"}],\"primaryKey\":[\"id\"],\"foreignKeys\":[]},{\"name\":\"app.posts\",\"columns\":[{\"name\":\"id\",\"class\":\"integer\"},{\"name\":\"org_id\",\"class\":\"text\"},{\"name\":\"user_id\",\"class\":\"integer\"}],\"primaryKey\":[\"id\"],\"foreignKeys\":[{\"columns\":[\"user_id\"],\"refTable\":\"information_schema.users\",\"refColumns\":[\"id\"]}]}]}",
+  "problems": [
+   {
+    "path": "/tables/0/name",
+    "code": "value"
+   }
+  ]
+ },
+ {
+  "name": "schema information_schema on postgres",
+  "body": "{\"schemaVersion\":1,\"dialect\":\"postgres\",\"tenantColumn\":\"org_id\",\"tenantValueType\":\"text\",\"tables\":[{\"name\":\"information_schema.users\",\"columns\":[{\"name\":\"id\",\"class\":\"integer\"},{\"name\":\"org_id\",\"class\":\"text\"}],\"primaryKey\":[\"id\"],\"foreignKeys\":[]},{\"name\":\"app.posts\",\"columns\":[{\"name\":\"id\",\"class\":\"integer\"},{\"name\":\"org_id\",\"class\":\"text\"},{\"name\":\"user_id\",\"class\":\"integer\"}],\"primaryKey\":[\"id\"],\"foreignKeys\":[{\"columns\":[\"user_id\"],\"refTable\":\"information_schema.users\",\"refColumns\":[\"id\"]}]}]}",
+  "problems": [
+   {
+    "path": "/tables/0/name",
+    "code": "value"
+   }
+  ]
+ },
+ {
+  "name": "schema mysql on mysql",
+  "body": "{\"schemaVersion\":1,\"dialect\":\"mysql\",\"tenantColumn\":\"org_id\",\"tenantValueType\":\"text\",\"tables\":[{\"name\":\"mysql.users\",\"columns\":[{\"name\":\"id\",\"class\":\"integer\"},{\"name\":\"org_id\",\"class\":\"text\"}],\"primaryKey\":[\"id\"],\"foreignKeys\":[]},{\"name\":\"app.posts\",\"columns\":[{\"name\":\"id\",\"class\":\"integer\"},{\"name\":\"org_id\",\"class\":\"text\"},{\"name\":\"user_id\",\"class\":\"integer\"}],\"primaryKey\":[\"id\"],\"foreignKeys\":[{\"columns\":[\"user_id\"],\"refTable\":\"mysql.users\",\"refColumns\":[\"id\"]}]}]}",
+  "problems": [
+   {
+    "path": "/tables/0/name",
+    "code": "value"
+   }
+  ]
+ },
+ {
+  "name": "schema mysql on postgres",
+  "body": "{\"schemaVersion\":1,\"dialect\":\"postgres\",\"tenantColumn\":\"org_id\",\"tenantValueType\":\"text\",\"tables\":[{\"name\":\"mysql.users\",\"columns\":[{\"name\":\"id\",\"class\":\"integer\"},{\"name\":\"org_id\",\"class\":\"text\"}],\"primaryKey\":[\"id\"],\"foreignKeys\":[]},{\"name\":\"app.posts\",\"columns\":[{\"name\":\"id\",\"class\":\"integer\"},{\"name\":\"org_id\",\"class\":\"text\"},{\"name\":\"user_id\",\"class\":\"integer\"}],\"primaryKey\":[\"id\"],\"foreignKeys\":[{\"columns\":[\"user_id\"],\"refTable\":\"mysql.users\",\"refColumns\":[\"id\"]}]}]}",
+  "problems": []
+ },
+ {
+  "name": "schema pg_catalog on mysql",
+  "body": "{\"schemaVersion\":1,\"dialect\":\"mysql\",\"tenantColumn\":\"org_id\",\"tenantValueType\":\"text\",\"tables\":[{\"name\":\"pg_catalog.users\",\"columns\":[{\"name\":\"id\",\"class\":\"integer\"},{\"name\":\"org_id\",\"class\":\"text\"}],\"primaryKey\":[\"id\"],\"foreignKeys\":[]},{\"name\":\"app.posts\",\"columns\":[{\"name\":\"id\",\"class\":\"integer\"},{\"name\":\"org_id\",\"class\":\"text\"},{\"name\":\"user_id\",\"class\":\"integer\"}],\"primaryKey\":[\"id\"],\"foreignKeys\":[{\"columns\":[\"user_id\"],\"refTable\":\"pg_catalog.users\",\"refColumns\":[\"id\"]}]}]}",
+  "problems": [
+   {
+    "path": "/tables/0/name",
+    "code": "value"
+   }
+  ]
+ },
+ {
+  "name": "schema pg_catalog on postgres",
+  "body": "{\"schemaVersion\":1,\"dialect\":\"postgres\",\"tenantColumn\":\"org_id\",\"tenantValueType\":\"text\",\"tables\":[{\"name\":\"pg_catalog.users\",\"columns\":[{\"name\":\"id\",\"class\":\"integer\"},{\"name\":\"org_id\",\"class\":\"text\"}],\"primaryKey\":[\"id\"],\"foreignKeys\":[]},{\"name\":\"app.posts\",\"columns\":[{\"name\":\"id\",\"class\":\"integer\"},{\"name\":\"org_id\",\"class\":\"text\"},{\"name\":\"user_id\",\"class\":\"integer\"}],\"primaryKey\":[\"id\"],\"foreignKeys\":[{\"columns\":[\"user_id\"],\"refTable\":\"pg_catalog.users\",\"refColumns\":[\"id\"]}]}]}",
+  "problems": [
+   {
+    "path": "/tables/0/name",
+    "code": "value"
+   }
+  ]
+ },
+ {
+  "name": "schema sys on mariadb",
+  "body": "{\"schemaVersion\":1,\"dialect\":\"mariadb\",\"tenantColumn\":\"org_id\",\"tenantValueType\":\"text\",\"tables\":[{\"name\":\"sys.users\",\"columns\":[{\"name\":\"id\",\"class\":\"integer\"},{\"name\":\"org_id\",\"class\":\"text\"}],\"primaryKey\":[\"id\"],\"foreignKeys\":[]},{\"name\":\"app.posts\",\"columns\":[{\"name\":\"id\",\"class\":\"integer\"},{\"name\":\"org_id\",\"class\":\"text\"},{\"name\":\"user_id\",\"class\":\"integer\"}],\"primaryKey\":[\"id\"],\"foreignKeys\":[{\"columns\":[\"user_id\"],\"refTable\":\"sys.users\",\"refColumns\":[\"id\"]}]}]}",
+  "problems": [
+   {
+    "path": "/tables/0/name",
+    "code": "value"
+   }
+  ]
+ },
+ {
+  "name": "schema sys on mysql",
+  "body": "{\"schemaVersion\":1,\"dialect\":\"mysql\",\"tenantColumn\":\"org_id\",\"tenantValueType\":\"text\",\"tables\":[{\"name\":\"sys.users\",\"columns\":[{\"name\":\"id\",\"class\":\"integer\"},{\"name\":\"org_id\",\"class\":\"text\"}],\"primaryKey\":[\"id\"],\"foreignKeys\":[]},{\"name\":\"app.posts\",\"columns\":[{\"name\":\"id\",\"class\":\"integer\"},{\"name\":\"org_id\",\"class\":\"text\"},{\"name\":\"user_id\",\"class\":\"integer\"}],\"primaryKey\":[\"id\"],\"foreignKeys\":[{\"columns\":[\"user_id\"],\"refTable\":\"sys.users\",\"refColumns\":[\"id\"]}]}]}",
+  "problems": [
+   {
+    "path": "/tables/0/name",
+    "code": "value"
+   }
+  ]
+ },
+ {
+  "name": "schema sys on postgres",
+  "body": "{\"schemaVersion\":1,\"dialect\":\"postgres\",\"tenantColumn\":\"org_id\",\"tenantValueType\":\"text\",\"tables\":[{\"name\":\"sys.users\",\"columns\":[{\"name\":\"id\",\"class\":\"integer\"},{\"name\":\"org_id\",\"class\":\"text\"}],\"primaryKey\":[\"id\"],\"foreignKeys\":[]},{\"name\":\"app.posts\",\"columns\":[{\"name\":\"id\",\"class\":\"integer\"},{\"name\":\"org_id\",\"class\":\"text\"},{\"name\":\"user_id\",\"class\":\"integer\"}],\"primaryKey\":[\"id\"],\"foreignKeys\":[{\"columns\":[\"user_id\"],\"refTable\":\"sys.users\",\"refColumns\":[\"id\"]}]}]}",
+  "problems": []
+ },
+ {
+  "name": "schemaVersion 2",
+  "body": "{\"schemaVersion\":2,\"dialect\":\"postgres\",\"tenantColumn\":\"org_id\",\"tenantValueType\":\"text\",\"tables\":[{\"name\":\"app.users\",\"columns\":[{\"name\":\"id\",\"class\":\"integer\"},{\"name\":\"org_id\",\"class\":\"text\"}],\"primaryKey\":[\"id\"],\"foreignKeys\":[]},{\"name\":\"app.posts\",\"columns\":[{\"name\":\"id\",\"class\":\"integer\"},{\"name\":\"org_id\",\"class\":\"text\"},{\"name\":\"user_id\",\"class\":\"integer\"}],\"primaryKey\":[\"id\"],\"foreignKeys\":[{\"columns\":[\"user_id\"],\"refTable\":\"app.users\",\"refColumns\":[\"id\"]}]}]}",
+  "problems": [
+   {
+    "path": "/schemaVersion",
+    "code": "value"
+   }
+  ]
+ },
+ {
+  "name": "schemaVersion as text",
+  "body": "{\"schemaVersion\":\"1\",\"dialect\":\"postgres\",\"tenantColumn\":\"org_id\",\"tenantValueType\":\"text\",\"tables\":[{\"name\":\"app.users\",\"columns\":[{\"name\":\"id\",\"class\":\"integer\"},{\"name\":\"org_id\",\"class\":\"text\"}],\"primaryKey\":[\"id\"],\"foreignKeys\":[]},{\"name\":\"app.posts\",\"columns\":[{\"name\":\"id\",\"class\":\"integer\"},{\"name\":\"org_id\",\"class\":\"text\"},{\"name\":\"user_id\",\"class\":\"integer\"}],\"primaryKey\":[\"id\"],\"foreignKeys\":[{\"columns\":[\"user_id\"],\"refTable\":\"app.users\",\"refColumns\":[\"id\"]}]}]}",
+  "problems": [
+   {
+    "path": "/schemaVersion",
+    "code": "wrong_type"
+   }
+  ]
+ },
+ {
+  "name": "tables is an object",
+  "body": "{\"schemaVersion\":1,\"dialect\":\"postgres\",\"tenantColumn\":\"org_id\",\"tenantValueType\":\"text\",\"tables\":{\"a\":[1]}}",
+  "problems": [
+   {
+    "path": "/tables",
+    "code": "wrong_type"
+   }
+  ]
+ },
+ {
+  "name": "unknown dialect",
+  "body": "{\"schemaVersion\":1,\"dialect\":\"sqlite\",\"tenantColumn\":\"org_id\",\"tenantValueType\":\"text\",\"tables\":[{\"name\":\"app.users\",\"columns\":[{\"name\":\"id\",\"class\":\"integer\"},{\"name\":\"org_id\",\"class\":\"text\"}],\"primaryKey\":[\"id\"],\"foreignKeys\":[]},{\"name\":\"app.posts\",\"columns\":[{\"name\":\"id\",\"class\":\"integer\"},{\"name\":\"org_id\",\"class\":\"text\"},{\"name\":\"user_id\",\"class\":\"integer\"}],\"primaryKey\":[\"id\"],\"foreignKeys\":[{\"columns\":[\"user_id\"],\"refTable\":\"app.users\",\"refColumns\":[\"id\"]}]}]}",
+  "problems": [
+   {
+    "path": "/dialect",
+    "code": "value"
+   }
+  ]
+ },
+ {
+  "name": "unknown member at the top",
+  "body": "{\"sql\":\"SELECT 1\",\"schemaVersion\":1,\"dialect\":\"postgres\",\"tenantColumn\":\"org_id\",\"tenantValueType\":\"text\",\"tables\":[{\"name\":\"app.users\",\"columns\":[{\"name\":\"id\",\"class\":\"integer\"},{\"name\":\"org_id\",\"class\":\"text\"}],\"primaryKey\":[\"id\"],\"foreignKeys\":[]},{\"name\":\"app.posts\",\"columns\":[{\"name\":\"id\",\"class\":\"integer\"},{\"name\":\"org_id\",\"class\":\"text\"},{\"name\":\"user_id\",\"class\":\"integer\"}],\"primaryKey\":[\"id\"],\"foreignKeys\":[{\"columns\":[\"user_id\"],\"refTable\":\"app.users\",\"refColumns\":[\"id\"]}]}]}",
+  "problems": [
+   {
+    "path": "",
+    "code": "unknown_member"
+   }
+  ]
+ },
+ {
+  "name": "unknown member of a column",
+  "body": "{\"schemaVersion\":1,\"dialect\":\"postgres\",\"tenantColumn\":\"org_id\",\"tenantValueType\":\"text\",\"tables\":[{\"name\":\"app.users\",\"columns\":[{\"type\":\"bigint\",\"name\":\"id\",\"class\":\"integer\"},{\"name\":\"org_id\",\"class\":\"text\"}],\"primaryKey\":[\"id\"],\"foreignKeys\":[]},{\"name\":\"app.posts\",\"columns\":[{\"name\":\"id\",\"class\":\"integer\"},{\"name\":\"org_id\",\"class\":\"text\"},{\"name\":\"user_id\",\"class\":\"integer\"}],\"primaryKey\":[\"id\"],\"foreignKeys\":[{\"columns\":[\"user_id\"],\"refTable\":\"app.users\",\"refColumns\":[\"id\"]}]}]}",
+  "problems": [
+   {
+    "path": "/tables/0/columns/0",
+    "code": "unknown_member"
+   }
+  ]
+ },
+ {
+  "name": "unknown member of a foreign key",
+  "body": "{\"schemaVersion\":1,\"dialect\":\"postgres\",\"tenantColumn\":\"org_id\",\"tenantValueType\":\"text\",\"tables\":[{\"name\":\"app.users\",\"columns\":[{\"name\":\"id\",\"class\":\"integer\"},{\"name\":\"org_id\",\"class\":\"text\"}],\"primaryKey\":[\"id\"],\"foreignKeys\":[]},{\"name\":\"app.posts\",\"columns\":[{\"name\":\"id\",\"class\":\"integer\"},{\"name\":\"org_id\",\"class\":\"text\"},{\"name\":\"user_id\",\"class\":\"integer\"}],\"primaryKey\":[\"id\"],\"foreignKeys\":[{\"name\":\"fk\",\"columns\":[\"user_id\"],\"refTable\":\"app.users\",\"refColumns\":[\"id\"]}]}]}",
+  "problems": [
+   {
+    "path": "/tables/1/foreignKeys/0",
+    "code": "unknown_member"
+   }
+  ]
+ },
+ {
+  "name": "unknown member of a table",
+  "body": "{\"schemaVersion\":1,\"dialect\":\"postgres\",\"tenantColumn\":\"org_id\",\"tenantValueType\":\"text\",\"tables\":[{\"comment\":{\"a\":[1]},\"name\":\"app.users\",\"columns\":[{\"name\":\"id\",\"class\":\"integer\"},{\"name\":\"org_id\",\"class\":\"text\"}],\"primaryKey\":[\"id\"],\"foreignKeys\":[]},{\"name\":\"app.posts\",\"columns\":[{\"name\":\"id\",\"class\":\"integer\"},{\"name\":\"org_id\",\"class\":\"text\"},{\"name\":\"user_id\",\"class\":\"integer\"}],\"primaryKey\":[\"id\"],\"foreignKeys\":[{\"columns\":[\"user_id\"],\"refTable\":\"app.users\",\"refColumns\":[\"id\"]}]}]}",
+  "problems": [
+   {
+    "path": "/tables/0",
+    "code": "unknown_member"
+   }
+  ]
+ },
+ {
+  "name": "unknown tenantValueType",
+  "body": "{\"schemaVersion\":1,\"dialect\":\"postgres\",\"tenantColumn\":\"org_id\",\"tenantValueType\":\"bigint\",\"tables\":[{\"name\":\"app.users\",\"columns\":[{\"name\":\"id\",\"class\":\"integer\"},{\"name\":\"org_id\",\"class\":\"text\"}],\"primaryKey\":[\"id\"],\"foreignKeys\":[]},{\"name\":\"app.posts\",\"columns\":[{\"name\":\"id\",\"class\":\"integer\"},{\"name\":\"org_id\",\"class\":\"text\"},{\"name\":\"user_id\",\"class\":\"integer\"}],\"primaryKey\":[\"id\"],\"foreignKeys\":[{\"columns\":[\"user_id\"],\"refTable\":\"app.users\",\"refColumns\":[\"id\"]}]}]}",
+  "problems": [
+   {
+    "path": "/tenantValueType",
+    "code": "value"
+   }
+  ]
+ }
+]

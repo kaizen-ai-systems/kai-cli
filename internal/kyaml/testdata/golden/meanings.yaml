@@ -1,0 +1,21 @@
+version: 1
+tables:
+  public:
+    invoices:
+      requiredFilters:
+        - deleted_at IS NULL
+      columns:
+        status:
+          enum:
+            type: integer
+            values: {0: draft, 1: open, 2: paid, 3: void}
+        amount_cents:
+          unit: {unit: minor, scale: 2, currencyColumn: currency}
+        created_at:
+          timestamp: utc
+measures:
+  paid_revenue:
+    table: public.invoices
+    expression: SUM(CASE WHEN status = 2 THEN amount_cents ELSE 0 END)
+    unit: amount_cents
+    description: Paid invoice amounts

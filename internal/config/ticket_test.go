@@ -51,6 +51,8 @@ func TestLoadTicket(t *testing.T) {
 		{`  "rlsSetting": "app.current_tenant",` + "\n", ""},
 		{`"version": 1,`, `"version": 1, "apiPathSha256": "` + strings.Repeat("ab", 32) + `",`},
 		{`"sharedTables": ["public.plans"]`, `"sharedTables": []`},
+		{`"version": 1,`, `"version": 1, "columnFacts": "stored",`},
+		{`"version": 1,`, `"version": 1, "columnFacts": "not_stored",`},
 	} {
 		if _, err := LoadTicket(ticketFile(t, strings.Replace(validTicket, change[0], change[1], 1))); err != nil {
 			t.Fatal(change, err)
@@ -77,6 +79,8 @@ func TestLoadTicket(t *testing.T) {
 		{`"app.current_tenant"`, `"search_path"`, "rlsSetting"},
 		{`"0123`, `"X123`, "schemaFingerprint"},
 		{`"policyRevision": 12`, `"policyRevision": 0`, "policyRevision"},
+		{`"version": 1,`, `"version": 1, "columnFacts": "",`, "columnFacts"},
+		{`"version": 1,`, `"version": 1, "columnFacts": "yes",`, "columnFacts"},
 		{",\n  \"policyRevision\": 12", ``, "policyRevision"},
 		{`"policyRevision": 12`, `"policyRevision": "12"`, "wrong type"},
 		{`"policyRevision": 12`, `"policyRevision": null`, "valid JSON"},

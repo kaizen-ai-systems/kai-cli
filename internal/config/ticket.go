@@ -89,7 +89,8 @@ func readPrivate(root *os.Root, name string, limit int64) ([]byte, error) {
 }
 
 // SaveTicket replaces a setup, or creates the file. It checks the target again,
-// because time has passed since the caller did.
+// because time has passed since the caller did. With ErrTicketNotSynced it also
+// returns the setup, which is in the file then.
 func SaveTicket(ctx context.Context, path string, setup TicketSetup) (*TicketFile, error) {
 	data, err := setup.encode()
 	if err != nil {
@@ -103,10 +104,15 @@ func SaveTicket(ctx context.Context, path string, setup TicketSetup) (*TicketFil
 	if _, err := readTicket(root, name, path); err != nil && !errors.Is(err, os.ErrNotExist) {
 		return nil, err
 	}
-	if err := replace(ctx, root, name, data); err != nil {
+	f, err := parseTicketSetup(data)
+	if err != nil {
 		return nil, err
 	}
-	return parseTicketSetup(data)
+	err = nameFile(ErrTicketNotSynced, replace(ctx, root, name, data))
+	if err != nil && !errors.Is(err, ErrTicketNotSynced) {
+		return nil, err
+	}
+	return f, err
 }
 
 // RemoveTicket removes a setup and its entry in the trust record.
@@ -127,6 +133,8 @@ func RemoveTicket(ctx context.Context, path string) error {
 		return slices.DeleteFunc(entries, func(entry string) bool { return entry == ticketTrustDigest(f.data) })
 	})
 }
+
+var errTrustNotSynced = errors.New("the trust record was replaced, but its directory could not be synced")
 
 type ticketTrust struct {
 	Version int      `json:"version"`
@@ -207,7 +215,7 @@ func updateTrust(ctx context.Context, change func([]string) []string) error {
 	if err != nil {
 		return err
 	}
-	return replace(ctx, root, ticketTrustFile, append(data, '\n'))
+	return nameFile(errTrustNotSynced, replace(ctx, root, ticketTrustFile, append(data, '\n')))
 }
 
 // TicketInGit reports whether the setup lies in a git repository whose

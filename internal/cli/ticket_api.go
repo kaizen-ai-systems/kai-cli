@@ -8,6 +8,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"maps"
 	"os"
 	"slices"
 	"strings"
@@ -15,6 +16,7 @@ import (
 
 	"github.com/kaizen-ai-systems/kai-cli/internal/introspect"
 	"github.com/kaizen-ai-systems/kai-cli/internal/output"
+	egress "github.com/kaizen-ai-systems/kai-cli/internal/transport"
 	"github.com/kaizen-ai-systems/sdk-go/kaizen"
 )
 
@@ -22,9 +24,10 @@ import (
 // never leaves this file: its message can be a whole response body.
 
 // clean filters a text of the API: whole first, because a cut inside a secret
-// would leave its first bytes, and only then to 300 bytes.
+// would leave its first bytes, and only then to 300 bytes. It filters twice, because
+// one kind of white space in place of another can make a secret or end one.
 func (t *ticket) clean(s string) string {
-	s = strings.Join(strings.Fields(t.diag.Redact(output.Terminal(s))), " ")
+	s = t.diag.Redact(strings.Join(strings.Fields(t.diag.Redact(output.Terminal(s))), " "))
 	if len(s) <= 300 {
 		return s
 	}
@@ -56,6 +59,8 @@ type apiFailure struct {
 	retryAfter int
 }
 
+// failure also registers the tokens in the body of the reply, before anything of
+// that body is shown.
 func (t *ticket) failure(err error) apiFailure {
 	var f apiFailure
 	var api *kaizen.KaizenError
@@ -73,6 +78,9 @@ func (t *ticket) failure(err error) apiFailure {
 		f.invalid = errors.As(err, &syntax) || errors.As(err, &kind)
 		return f
 	}
+	question, _ := api.Data["clarification"].(map[string]any)
+	t.replyToken(api.Data["token"])
+	t.replyToken(question["clarificationToken"])
 	if api.Status < 400 { // the SDK's own error, and only one code is about a reply
 		f.invalid, f.unsent = api.Code == "INVALID_RESPONSE", api.Code == "INVALID_REQUEST"
 		f.parser = f.invalid
@@ -130,6 +138,93 @@ func (t *ticket) apiError(exit int, f apiFailure, format string, args ...any) *t
 
 const scopingOff = "tenant scoping is not enabled on this API endpoint"
 
+func (t *ticket) listSources() error {
+	list, err := t.client.Akuma.ListSources(t.ctx)
+	if err == nil && (list == nil || list.Sources == nil) {
+		return ticketFailure(1, "cannot read your sources: the reply was not valid")
+	}
+	if err != nil {
+		f := t.failure(err)
+		return t.apiError(1, f, "cannot read your sources: %s", f)
+	}
+	t.sources = list.Sources
+	return nil
+}
+
+// listed is the target in the last list of sources, or nil.
+func (t *ticket) listed() *kaizen.AkumaSource {
+	i := slices.IndexFunc(t.sources, func(s kaizen.AkumaSource) bool { return strings.EqualFold(s.ID, t.target) })
+	if i < 0 {
+		return nil
+	}
+	return &t.sources[i]
+}
+
+// keepColumn refuses a run that names another tenant column than its source has.
+// The check of a database before a run knows one column name. If that name could
+// change, a table that is shared later could still have the old column there.
+//
+// Names that differ in case alone are one column on MySQL and MariaDB. The first
+// list of sources can show a dialect that the source no longer has, because one
+// without a policy takes the dialect of its next upload. So the list is read once
+// more, after the policy: the server changes no dialect while a policy stands.
+func (t *ticket) keepColumn(live *kaizen.AkumaSourceTenantPolicy) error {
+	if live == nil {
+		if f := t.file; f != nil && strings.EqualFold(f.SourceID, t.target) && f.APIOrigin == t.apiOrigin && f.APIPathSHA256 == t.apiPathDigest && f.TenantCol != t.plan.column {
+			return t.columnChange("The saved setup", f.TenantCol)
+		}
+		return nil
+	}
+	old := value(live.TenantColumn)
+	if old == t.plan.column {
+		return nil
+	}
+	if t.plan.sameColumn(old) {
+		t.say("The tenant columns %s and %s differ only in case, which is one column on MySQL and MariaDB. Reading your source list from %s again to see the dialect of the source. This request carries your API key and nothing else.", t.clean(old), t.plan.column, t.shownOrigin)
+		if err := t.listSources(); err != nil {
+			return err
+		}
+		if s := t.listed(); s != nil && s.IsManual && s.Dialect == kaizen.DialectMySQL {
+			return nil
+		}
+	}
+	return t.columnChange("The tenant policy", old)
+}
+
+func (t *ticket) columnChange(what, old string) error {
+	return ticketFailure(2, "tenant_column_change: %s of this source names the tenant column %s, and this run names %s. This command does not change the tenant column of a source.", what, t.clean(old), t.plan.column)
+}
+
+// managed refuses a live policy that this command did not make and would break.
+func (t *ticket) managed(live *kaizen.AkumaSourceTenantPolicy) error {
+	other := slices.ContainsFunc(live.Warnings, func(w kaizen.AkumaTenantPolicyWarning) bool { return !isDrift(w.Code) })
+	switch {
+	case live.Mode == "schema_per_tenant":
+		return ticketFailure(exitSetup, "this source uses schema_per_tenant, which %s does not manage", t.who())
+	case live.Mode != "column_scope":
+		return ticketFailure(exitSetup, "this source has a policy mode that %s does not manage", t.who())
+	case hasScopes(&live.AkumaTenantPolicyInput):
+		return ticketFailure(exitSetup, "this source has a policy with table scopes that %s does not manage", t.who())
+	case other:
+		return ticketFailure(exitSetup, "the policy of this source has these warnings: %s. Fix the policy in the dashboard or use another source", t.warningText(live.Warnings))
+	}
+	return nil
+}
+
+// exposed refuses an upload that would let tenants read too much until the new
+// policy is saved: the live policy rules the new schema for that time.
+func (t *ticket) exposed(live *kaizen.AkumaSourceTenantPolicy) error {
+	if len(live.AllowedTables) == 0 {
+		return ticketFailure(exitSetup, "the live policy of this source has an empty allowedTables, which the server reads as every table. Until this run has saved its own policy, a tenant could query every table of the new schema. List the tables in that policy first, in the dashboard or with kai tenant-policy set")
+	}
+	for _, table := range t.plan.tenant {
+		if slices.ContainsFunc(live.SharedReferenceTables, func(s string) bool { return s == table || t.plan.mysql() && strings.EqualFold(s, table) }) {
+			return ticketFailure(exitSetup, "the live policy of this source shares %s with every tenant, and this run uploads it with the tenant column. Until this run has saved its own policy, every tenant could read all of its rows. Remove the table from sharedReferenceTables of that policy first, in the dashboard or with kai tenant-policy set", table)
+		}
+	}
+	return nil
+}
+
 // lookup makes the read-only requests. gone is the exit code for a target that
 // does not exist. A new source has no source and no policy.
 func (t *ticket) lookup(gone int) (*kaizen.AkumaSource, *kaizen.AkumaSourceTenantPolicy, error) {
@@ -138,24 +233,21 @@ func (t *ticket) lookup(gone int) (*kaizen.AkumaSource, *kaizen.AkumaSourceTenan
 	} else {
 		t.say("Reading your source list and the tenant policy of source %s from %s. These two requests carry your API key and that source ID, nothing else.", t.target, t.shownOrigin)
 	}
-	list, err := t.client.Akuma.ListSources(t.ctx)
-	if err == nil && (list == nil || list.Sources == nil) {
-		return nil, nil, ticketFailure(1, "cannot read your sources: the reply was not valid")
+	if err := t.listSources(); err != nil {
+		return nil, nil, err
 	}
-	if err != nil {
-		f := t.failure(err)
-		return nil, nil, t.apiError(1, f, "cannot read your sources: %s", f)
-	}
-	t.sources = list.Sources
 	if t.target == "" {
 		return nil, nil, nil
 	}
-	i := slices.IndexFunc(list.Sources, func(s kaizen.AkumaSource) bool { return strings.EqualFold(s.ID, t.target) })
-	if i < 0 {
-		return nil, nil, ticketFailure(gone, "the source %s does not exist in this account", t.target)
+	source := t.listed()
+	if source == nil {
+		hint := ""
+		if t.command.name == "init" {
+			hint = ". The saved setup " + t.configPath + " names it. Remove that with kai ticket --reset, then run kai init again"
+		}
+		return nil, nil, ticketFailure(gone, "the source %s does not exist in this account%s", t.target, hint)
 	}
-	source := &list.Sources[i]
-	if !t.verify {
+	if !t.verify && !t.asFound {
 		reason := ""
 		switch {
 		case !source.IsManual:
@@ -261,6 +353,9 @@ func (t *ticket) setup() error {
 	if err != nil {
 		return err
 	}
+	if err := openLedger(); err != nil {
+		return err
+	}
 	source, live, err := t.lookup(gone)
 	if err != nil {
 		return err
@@ -268,16 +363,16 @@ func (t *ticket) setup() error {
 	var expected int64
 	write := true
 	if live != nil {
-		other := slices.ContainsFunc(live.Warnings, func(w kaizen.AkumaTenantPolicyWarning) bool { return !isDrift(w.Code) })
-		switch {
-		case live.Mode == "schema_per_tenant":
-			return ticketFailure(exitSetup, "this source uses schema_per_tenant, which kai ticket does not manage")
-		case live.Mode != "column_scope":
-			return ticketFailure(exitSetup, "this source has a policy mode that kai ticket does not manage")
-		case hasScopes(&live.AkumaTenantPolicyInput):
-			return ticketFailure(exitSetup, "this source has a policy with table scopes that kai ticket does not manage")
-		case other:
-			return ticketFailure(exitSetup, "the policy of this source has these warnings: %s. Fix the policy in the dashboard or use another source", t.warningText(live.Warnings))
+		if err := t.managed(live); err != nil {
+			return err
+		}
+	}
+	if err := t.keepColumn(live); err != nil {
+		return err
+	}
+	if live != nil {
+		if err := t.exposed(live); err != nil {
+			return err
 		}
 		expected, write = live.PolicyRevision, !t.plan.matches(&live.AkumaTenantPolicyInput)
 	}
@@ -364,7 +459,7 @@ func (t *ticket) stop(e *ticketError) error {
 	e.body = t.withWarnings(e.body, e.message)
 	e.message += "\nNothing was saved on this machine."
 	if t.target != "" {
-		e.message += "\nTo finish, run the same command " + t.sourceFlags() + "."
+		e.message += "\n" + t.resume("To finish, run the same command %s.")
 	}
 	return e
 }
@@ -385,6 +480,7 @@ func (t *ticket) preview(source *kaizen.AkumaSource, live *kaizen.AkumaSourceTen
 		fmt.Fprintf(&b, "   CREATE manual source %q\n", t.sourceName())
 	} else {
 		fmt.Fprintf(&b, "   REPLACE the schema of source \"%s\" (%s)\n   The source keeps its name.\n   Saved queries that were verified against the old schema will need to be verified again.\n", t.clean(source.Name), t.target)
+		b.WriteString("   kai read the policy of the source once. If someone else changes it after that, the new schema is in force under that other policy until this run has saved its own.\n")
 	}
 	if err := jsonBlock(&b, data); err != nil {
 		return "", err
@@ -435,14 +531,32 @@ Never sent: database credentials, the DSN, table rows.
 // upload sends the schema and sets the target. A 4xx means that nothing was
 // stored. Without a valid reply kai does not know.
 func (t *ticket) upload(req *kaizen.AkumaSchemaRequest, gone int) ([]kaizen.AkumaTenantPolicyWarning, error) {
-	reply, err := t.client.Akuma.SetSchema(t.ctx, req)
-	if err == nil && reply != nil && reply.Status == "updated" && reply.Tables == len(req.Tables) && sourceUUID.MatchString(reply.SourceID) &&
+	reply, err := governed(t.command, egress.Schema, func(ctx context.Context) (*kaizen.AkumaSchemaResponse, error) {
+		return t.client.Akuma.SetSchema(ctx, req)
+	})
+	ledger := stopped(err)
+	if (err == nil || ledger != nil) && reply != nil && reply.Status == "updated" && reply.Tables == len(req.Tables) && sourceUUID.MatchString(reply.SourceID) &&
 		(t.target == "" || strings.EqualFold(reply.SourceID, t.target)) {
 		t.target = reply.SourceID
-		if len(reply.PolicyWarnings) > 0 {
-			t.say("The schema was stored. The API reported this about the tenant policy at that moment: %s.", t.warningText(reply.PolicyWarnings))
+		if ledger != nil {
+			return nil, t.stop(ledger)
 		}
-		return reply.PolicyWarnings, nil
+		warnings := reply.PolicyWarnings
+		if t.facts && t.mode2 && !t.plan.mysql() { // the schema had column facts
+			t.columnFacts = "stored"
+			warnings = slices.DeleteFunc(slices.Clone(warnings), func(w kaizen.AkumaTenantPolicyWarning) bool { return w.Code == "schema_evidence_not_persisted" })
+			if len(warnings) < len(reply.PolicyWarnings) {
+				t.columnFacts = "not_stored"
+				t.say(factsNotStored)
+			}
+		}
+		if len(warnings) > 0 {
+			t.say("The schema was stored. The API reported this about the tenant policy at that moment: %s.", t.warningText(warnings))
+		}
+		return warnings, nil
+	}
+	if ledger != nil {
+		return nil, t.stop(ledger)
 	}
 	f := apiFailure{invalid: true}
 	if err != nil {
@@ -450,7 +564,11 @@ func (t *ticket) upload(req *kaizen.AkumaSchemaRequest, gone int) ([]kaizen.Akum
 	}
 	if !f.refused() {
 		text := fmt.Sprintf("kai sent the schema and got no valid answer (%s). It may or may not have been stored. Check with kai sources list.", f)
-		if t.target == "" {
+		switch {
+		case t.target != "":
+		case t.command.name == "init":
+			text += fmt.Sprintf(" If a source named %q is there now, delete it with kai sources delete before you run kai init again, so that there is no second one.", t.sourceName())
+		default:
 			text += fmt.Sprintf(" If a source named %q is there now, pass its id with --source-id on the next run, without --name, so that no second source is created.", t.sourceName())
 		}
 		return nil, t.stop(t.apiError(1, f, "%s", text))
@@ -473,7 +591,7 @@ func (t *ticket) upload(req *kaizen.AkumaSchemaRequest, gone int) ([]kaizen.Akum
 
 func (t *ticket) limitText() string {
 	var b strings.Builder
-	b.WriteString("This plan's data source limit is reached, so kai ticket cannot create a source.\n")
+	fmt.Fprintf(&b, "This plan's data source limit is reached, so %s cannot create a source.\n", t.who())
 	for _, s := range t.sources {
 		kind := "connected"
 		if s.IsManual {
@@ -485,10 +603,14 @@ func (t *ticket) limitText() string {
 		fmt.Fprintf(&b, "  %s  %s  (%s, %s)\n", t.clean(s.ID), t.clean(s.Name), kind, t.clean(string(s.Dialect)))
 	}
 	drop := ". Its schema and\n  tenant policy change for everything that uses it."
+	use := "pass --source-id ID"
+	if t.command.name == "init" {
+		use = "run kai ticket with --source-id ID"
+	}
 	if t.has("name") {
 		drop = " and leave out --name. Its schema and\n  tenant policy change for everything that uses it."
 	}
-	b.WriteString("- To put this setup on a manual source you already own, pass --source-id ID" + drop + `
+	b.WriteString("- To put this setup on a manual source you already own, " + use + drop + `
 - Or delete a source you no longer need with kai sources delete ID, or change plan.
 A sample source does not count against the limit and cannot be used here. That includes the
 VPC sample (named "billing-vpc (sample)" unless it was renamed): replacing its schema is
@@ -498,7 +620,13 @@ refused, and deleting it frees no slot.`)
 
 // savePolicy writes the policy over the revision that the lookup read.
 func (t *ticket) savePolicy(expected int64, stored string) ([]kaizen.AkumaTenantPolicyWarning, error) {
-	reply, err := t.client.Akuma.UpsertTenantPolicyWithOptions(t.ctx, t.target, t.plan.policy(), &kaizen.TenantPolicyUpsertOptions{ExpectedRevision: &expected})
+	reply, err := governed(t.command, egress.Policy, func(ctx context.Context) (*kaizen.AkumaSourceTenantPolicy, error) {
+		return t.client.Akuma.UpsertTenantPolicyWithOptions(ctx, t.target, t.plan.policy(), &kaizen.TenantPolicyUpsertOptions{ExpectedRevision: &expected})
+	})
+	if ledger := stopped(err); ledger != nil {
+		ledger.message = stored + " " + ledger.message
+		return nil, t.stop(ledger)
+	}
 	if err == nil && strings.EqualFold(reply.SourceID, t.target) && t.plan.matches(&reply.AkumaTenantPolicyInput) {
 		t.revision = reply.PolicyRevision
 		return reply.Warnings, nil
@@ -523,7 +651,7 @@ func (t *ticket) savePolicy(expected int64, stored string) ([]kaizen.AkumaTenant
 	case f.status == 409 && f.code == "tenant_policy_conflict":
 		exit, reason = exitSetup, "the policy changed while kai was running"
 	case f.status == 409 && f.code == "tenant_policy_table_scopes_required":
-		exit, reason = exitSetup, "a policy with table scopes was saved while kai was running, and kai ticket does not manage one"
+		exit, reason = exitSetup, "a policy with table scopes was saved while kai was running, and "+t.who()+" does not manage one"
 	case f.status == 409:
 		exit = exitSource
 	}
@@ -562,10 +690,15 @@ func (t *ticket) reportRebind(warnings []kaizen.AkumaTenantPolicyWarning) {
 func (t *ticket) mint() error {
 	ttl := 600
 	verify := " Run kai ticket --verify-setup."
-	if t.finishing { // a setup run, which has nothing saved to verify
+	if t.finishing || t.saved == nil { // nothing is saved here that could be verified
 		verify = ""
 	}
-	reply, err := t.client.Akuma.MintTenantToken(t.ctx, t.target, &kaizen.AkumaTenantTokenRequest{TenantValue: &t.tenant, TTLSeconds: &ttl})
+	reply, err := governed(t.command, egress.Mint, func(ctx context.Context) (*kaizen.AkumaTenantTokenResponse, error) {
+		return t.client.Akuma.MintTenantToken(ctx, t.target, &kaizen.AkumaTenantTokenRequest{TenantValue: &t.tenant, TTLSeconds: &ttl})
+	})
+	if ledger := stopped(err); ledger != nil {
+		return ledger
+	}
 	if err != nil {
 		f := t.failure(err)
 		exit, text := 1, f.String()
@@ -598,11 +731,14 @@ func (t *ticket) mint() error {
 		}
 		return t.apiError(exit, f, "%s", text)
 	}
-	t.diag.Secrets = append(t.diag.Secrets, reply.Token)
+	t.credential(reply.Token)
 	if !mintedToken.MatchString(reply.Token) {
 		return ticketFailure(1, "the API's token reply was not valid")
 	}
 	if !strings.EqualFold(reply.SourceID, t.target) || reply.Mode != "column_scope" || reply.PolicyRevision != t.revision {
+		if t.asFound {
+			return ticketFailure(exitSetup, "the token is not for the policy that kai just read, so someone changed the source or its policy in the meantime. Run again")
+		}
 		if t.finishing {
 			return ticketFailure(exitSetup, "the token is not for the policy of this setup, so someone changed the source or its policy in the meantime, and revision %d may no longer be the live one", t.revision)
 		}
@@ -619,15 +755,43 @@ func (t *ticket) verifySetup() (trusted bool, err error) {
 	if err := t.checkOwner(); err != nil {
 		return false, err
 	}
-	saved := planOf(t.saved.TicketSetup)
+	if t.asks() {
+		if err := openLedger(); err != nil {
+			return false, err
+		}
+	}
 	t.target = t.saved.SourceID
 	source, live, err := t.lookup(exitSetup)
 	if err != nil {
 		return false, err
 	}
+	text, differ := t.compareSetup(source, live)
+	if len(differ) > 0 {
+		fmt.Fprint(&t.diag, text)
+		return false, ticketFailure(exitSetup, "this file does not describe the live source. Run a setup with --reset, or ask whoever gave you the file. Different: %s", strings.Join(differ, ", "))
+	}
+	if err := t.keepColumn(live); err != nil {
+		return false, err
+	}
+	if err := t.consent(text, "Trust this setup on this machine? [y/N] ", "The setup was not trusted. Nothing was changed.",
+		"kai's secret filter changed %d places in this comparison, so it does not show the saved setup exactly. kai will not ask. Read "+strings.ReplaceAll(t.configPath, "%", "%%")+" itself, then run kai ticket --verify-setup --yes.",
+		"kai's secret filter changed %d places in the comparison above. --yes trusts the setup as the file states it."); err != nil {
+		return false, err
+	}
+	if err := t.ctx.Err(); err != nil {
+		return false, err
+	}
+	if t.revision != t.saved.PolicyRevision {
+		return t.save(t.ctx), nil
+	}
+	return t.trust(t.ctx, t.saved), nil
+}
 
+// compareSetup sets the saved setup against what lookup read, row by row. differ
+// names the rows that are not the same. It sets the revision of the run.
+func (t *ticket) compareSetup(source *kaizen.AkumaSource, live *kaizen.AkumaSourceTenantPolicy) (text string, differ []string) {
+	saved := planOf(t.saved.TicketSetup)
 	var b strings.Builder
-	var differ []string
 	oneLine := func(s string) string { return strings.Join(strings.Fields(s), " ") }
 	compare := func(name, want, got string, same bool) {
 		mark := "same"
@@ -676,22 +840,7 @@ func (t *ticket) verifySetup() (trusted bool, err error) {
 		fmt.Fprintf(&b, "  schema: saved %s, read by this run %s (%s)\n", saved.fingerprint, t.plan.fingerprint, mark)
 	}
 	b.WriteString("kai cannot read the schema that is stored for this source. If someone else may have uploaded one, run a setup instead.\n")
-	if len(differ) > 0 {
-		fmt.Fprint(&t.diag, b.String())
-		return false, ticketFailure(exitSetup, "this file does not describe the live source. Run a setup with --reset, or ask whoever gave you the file. Different: %s", strings.Join(differ, ", "))
-	}
-	if err := t.consent(b.String(), "Trust this setup on this machine? [y/N] ", "The setup was not trusted. Nothing was changed.",
-		"kai's secret filter changed %d places in this comparison, so it does not show the saved setup exactly. kai will not ask. Read "+strings.ReplaceAll(t.configPath, "%", "%%")+" itself, then run kai ticket --verify-setup --yes.",
-		"kai's secret filter changed %d places in the comparison above. --yes trusts the setup as the file states it."); err != nil {
-		return false, err
-	}
-	if err := t.ctx.Err(); err != nil {
-		return false, err
-	}
-	if t.revision != t.saved.PolicyRevision {
-		return t.save(t.ctx), nil
-	}
-	return t.trust(t.ctx, t.saved), nil
+	return b.String(), differ
 }
 
 type ticketChecker struct{ mysql, probe bool }
@@ -710,17 +859,28 @@ var ticketCheckers = map[string]ticketChecker{
 // checkReply returns the check that a completed reply fails, or "". V6 holds
 // because the connection was opened for this engine.
 func checkReply(r *kaizen.AkumaInteractiveQueryResponse, mysql, probe bool) string {
+	return checkReplyOf("column_ast", r, mysql, probe)
+}
+
+// maxCount is the largest integer that every reader of JSON keeps exact. A reply with a
+// larger count does not mean the same to each of them.
+const maxCount = 1<<53 - 1
+
+// checkReplyOf takes the mode that the receipt must have. Only the labels of kai
+// preview know another one.
+func checkReplyOf(mode string, r *kaizen.AkumaInteractiveQueryResponse, mysql, probe bool) string {
 	if r.Status != kaizen.AkumaInteractiveQueryStatusCompleted || r.Code != "" {
 		return "V1, the status"
 	}
-	if r.Result == nil || strings.TrimSpace(r.Result.SQL) == "" || r.Result.Error != "" || len(r.Result.Rows) > 0 {
+	if r.Result == nil || blank(r.Result.SQL) || r.Result.Error != "" || len(r.Result.Rows) > 0 {
 		return "V2, the SQL"
 	}
 	s, b := r.TenantScope, r.RowBound
-	if s == nil || !s.Verified || s.Mode != "column_ast" || s.RLSArmed || s.ScopedTables < 0 || s.SharedReferenceTables < 0 || s.ScopedTables+s.SharedReferenceTables == 0 {
+	if s == nil || !s.Verified || s.Mode != mode || s.RLSArmed || s.ScopedTables < 0 || s.SharedReferenceTables < 0 ||
+		max(int64(s.ScopedTables), int64(s.SharedReferenceTables)) > maxCount || s.ScopedTables+s.SharedReferenceTables == 0 {
 		return "V3, the tenant scope"
 	}
-	if b == nil || b.Cap < 1 || b.Cap > 1000 || b.ProbeRequested != probe || b.Rebound || b.Source != "injected" && b.Source != "query" ||
+	if b == nil || b.Cap < 1 || b.Cap > 1000 || b.SQLLimit < 1 || b.ProbeRequested != probe || b.Rebound || b.Source != "injected" && b.Source != "query" ||
 		b.Probe && (!probe || b.SQLLimit != b.Cap+1) || !b.Probe && b.SQLLimit > b.Cap {
 		return "V4, the row limit"
 	}
@@ -741,7 +901,7 @@ func (t *ticket) ask() (any, error) {
 		}
 		out.body["isolationTest"] = test
 	} else {
-		verified, ended := t.answer(out)
+		verified, ended := t.answer(out, t.finish)
 		if out.body == nil && !out.noStdout {
 			out.body = t.withWarnings(nil, cmp.Or(ended, "the SQL was not run. The diagnostics say why"))
 		}
@@ -763,6 +923,9 @@ func (t *ticket) ask() (any, error) {
 			}
 		}
 	}
+	if t.unwritten {
+		out.exit = 2
+	}
 	if out.body != nil {
 		out.body["sourceId"], out.body["policyRevision"] = t.target, t.revision
 		if t.policyWarnings != nil {
@@ -777,31 +940,113 @@ const (
 	checksFailed      = "The API returned SQL that did not pass kai's checks (%s). kai discarded it."
 )
 
-// answer asks the question and finishes the main work. verified says that the
-// reply had verified SQL. ended names any other end.
-func (t *ticket) answer(out *ticketResult) (verified bool, ended string) {
+// query sends one question. The token of a clarification is registered here, before
+// any member of the reply is shown: a hostile reply can repeat it in each of them.
+func (t *ticket) query(req *kaizen.AkumaInteractiveQueryRequest) (*kaizen.AkumaInteractiveQueryResponse, error) {
+	reply, err := governed(t.command, egress.Ask, func(ctx context.Context) (*kaizen.AkumaInteractiveQueryResponse, error) {
+		return t.client.Akuma.QueryInteractive(ctx, req)
+	})
+	t.unwritten = t.unwritten || stopped(err) != nil
+	if reply != nil {
+		// The typed reply has a clarification only under the status for one.
+		var question struct{ ClarificationToken any }
+		_ = json.Unmarshal(reply.RawResponse["clarification"], &question)
+		t.replyToken(question.ClarificationToken)
+	}
+	return reply, err
+}
+
+// minCredential is the shortest key or token that kai looks for in a reply. A shorter
+// one can be an ordinary word of SQL. The private endpoint path has no such limit: a
+// short one, such as /t/a91, is no less private.
+const minCredential = 8
+
+const exposed = "repeats a credential or the private endpoint path of this run"
+
+// replyToken registers a token that the API has made.
+func (t *ticket) replyToken(token any) {
+	if text, _ := token.(string); len(text) >= minCredential {
+		t.credential(text)
+	}
+}
+
+// exposes reports whether the SQL or the scope summary of a reply repeats a credential
+// of this run or the path of the base URL, as the API sent them or as kai shows them. kai
+// never masks the SQL, because SQL with a mask in it is other SQL than the one that was
+// verified. The password of a DSN is not looked for: the API never has it, so SQL
+// with the same text, such as the column password_hash, is no leak.
+func (t *ticket) exposes(reply *kaizen.AkumaInteractiveQueryResponse) bool {
+	private := slices.DeleteFunc(slices.Clone(t.credentials), func(c string) bool { return len(c) < minCredential })
+	private = append(private, t.privatePaths...)
+	var held func(any) bool
+	held = func(v any) bool {
+		switch v := v.(type) {
+		case string:
+			return slices.ContainsFunc([]string{v, output.Terminal(v), output.Line(v)}, func(shown string) bool {
+				return slices.ContainsFunc(private, func(p string) bool { return strings.Contains(shown, p) })
+			})
+		case []any:
+			return slices.ContainsFunc(v, held)
+		case map[string]any:
+			return slices.ContainsFunc(slices.Collect(maps.Values(v)), held)
+		}
+		return false
+	}
+	var texts any
+	data, err := json.Marshal([]any{reply.Result.SQL, reply.ScopeSummary, tableList(reply)})
+	return err != nil || json.Unmarshal(data, &texts) != nil || held(texts)
+}
+
+// maskNote says that SQL on stderr is not the exact text, and where that is. The
+// filter of stderr also masks the password of a DSN, which can be a word of the SQL.
+func (t *ticket) maskNote(shown, exact string) {
+	if t.diag.Changes(output.Terminal(shown)) > 0 {
+		t.say("Note: kai's secret filter changed the SQL shown here.%s", prefixed(" ", exact))
+	}
+}
+
+// answer asks the question and hands a reply that passed every check to finish.
+// verified says that there was one. ended names any other end.
+func (t *ticket) answer(out *ticketResult, finish func(*ticketResult, *kaizen.AkumaInteractiveQueryResponse)) (verified bool, ended string) {
 	probe := t.mode2 && !t.noRowProbe
 	req := &kaizen.AkumaInteractiveQueryRequest{Prompt: t.question, Dialect: t.plan.dialect, Mode: kaizen.ModeSQLOnly}
 	if probe {
 		req.Execution = &kaizen.AkumaQueryExecution{RowProbe: true}
 	}
-	reply, err := t.client.Akuma.QueryInteractive(t.ctx, req)
+	reply, err := t.query(req)
+	if ledger := stopped(err); ledger != nil {
+		out.body = nil
+		t.say("kai: %s", ledger.message)
+		return false, "a request that kai could not write down"
+	}
 	if err != nil {
 		f := t.failure(err)
 		out.exit, out.body = 1, f.body(t)
 		t.say("kai: %s", queryFailure(f))
 		return false, f.String()
 	}
+	discard := func(text, failed string) (bool, string) {
+		out.exit, out.body = 1, nil
+		t.say(text, failed)
+		return false, "a reply that did not pass kai's checks"
+	}
 	status := t.clean(string(reply.Status))
 	out.body["status"], out.body["code"] = status, t.clean(reply.Code)
 	switch reply.Status {
 	case kaizen.AkumaInteractiveQueryStatusCompleted:
-		if failed := checkReply(reply, t.plan.mysql(), probe); failed != "" {
-			out.exit, out.body = 1, nil
-			t.say(checksFailed, failed)
-			return false, "a reply that did not pass kai's checks"
+		failed := checkReply(reply, t.plan.mysql(), probe)
+		if failed == "" && t.checkMore != nil {
+			failed = t.checkMore(reply)
 		}
-		t.finish(out, reply)
+		if failed != "" {
+			return discard(checksFailed, failed)
+		}
+		if t.exposes(reply) {
+			out.exit, out.body = 1, nil
+			t.say("The API returned SQL or a scope summary that %s. kai discarded it. Report this to Kaizen.", exposed)
+			return false, "a reply that repeats a credential"
+		}
+		finish(out, reply)
 		return true, ""
 	case kaizen.AkumaInteractiveQueryStatusRejected:
 		reason := ""
@@ -813,7 +1058,6 @@ func (t *ticket) answer(out *ticketResult) (verified bool, ended string) {
 	case kaizen.AkumaInteractiveQueryStatusNeedsClarification:
 		out.exit = 3
 		if q := reply.Clarification; q != nil {
-			t.diag.Secrets = append(t.diag.Secrets, q.ClarificationToken)
 			t.say("%s", t.clean(q.Question))
 			for i, option := range q.Options {
 				line := fmt.Sprintf("  %d. %s", i+1, t.clean(option.Label))
@@ -823,8 +1067,13 @@ func (t *ticket) answer(out *ticketResult) (verified bool, ended string) {
 				t.say("%s", line)
 			}
 		}
-		t.say("kai ticket cannot answer a clarification. Ask again with a more specific question.")
+		t.say(t.who() + " cannot answer a clarification. Ask again with a more specific question.")
 	case kaizen.AkumaInteractiveQueryStatusAbstained:
+		if t.checkMore != nil {
+			if failed := t.checkMore(reply); failed != "" {
+				return discard("The API returned an abstention that did not pass kai's checks (%s). kai discarded it.", failed)
+			}
+		}
 		out.exit = 4
 		t.say("abstained: %s. Kaizen withheld the SQL.", cmp.Or(t.clean(reply.Code), "no code"))
 		if reply.Code == "tenant_scope_unproven" {
@@ -945,6 +1194,24 @@ var executeVerified = func(ctx context.Context, a *kaizen.AkumaClient, conn *sql
 	return a.ExecuteVerifiedResult(ctx, conn, reply, opts)
 }
 
+// checkedConn opens the connection of a run and checks the database on it. The
+// server can have closed the idle connection, so it tries twice.
+func (t *ticket) checkedConn() (conn *sql.Conn, err error) {
+	for range 2 {
+		if conn, err = t.db.open(t.ctx); err == nil {
+			if err = t.checkDatabase(conn); err == nil {
+				return conn, nil
+			}
+			conn.Close()
+		}
+		var refused *ticketError
+		if errors.As(err, &refused) || t.ctx.Err() != nil {
+			break
+		}
+	}
+	return nil, err
+}
+
 // runSQL checks the database again, saves the SQL, runs it on the same
 // connection and writes the CSV when the result is complete.
 func (t *ticket) runSQL(out *ticketResult, reply *kaizen.AkumaInteractiveQueryResponse) {
@@ -952,29 +1219,17 @@ func (t *ticket) runSQL(out *ticketResult, reply *kaizen.AkumaInteractiveQueryRe
 		out.exit = exit
 		t.say("kai: "+format, args...)
 	}
-	var conn *sql.Conn
-	var refused *ticketError
-	for try := 0; try < 2; try++ { // the server can have closed the idle connection
-		var err error
-		if conn, err = t.db.open(t.ctx); err == nil {
-			defer conn.Close()
-			err = t.checkDatabase(conn)
+	conn, err := t.checkedConn()
+	if err != nil {
+		out.body = nil
+		fail(1, "%s. kai wrote nothing.", strings.TrimSuffix(err.Error(), "."))
+		var refused *ticketError
+		if errors.As(err, &refused) {
+			out.exit = refused.exit
 		}
-		if err == nil {
-			break
-		}
-		if isRefusal := errors.As(err, &refused); isRefusal || try == 1 || t.ctx.Err() != nil {
-			out.body = nil
-			fail(1, "%s. kai wrote nothing.", strings.TrimSuffix(err.Error(), "."))
-			if isRefusal {
-				out.exit = refused.exit
-			}
-			return
-		}
-		if conn != nil {
-			conn.Close()
-		}
+		return
 	}
+	defer conn.Close()
 	sql, files := reply.Result.SQL, map[string]string{}
 	out.body["sql"], out.body["files"], out.body["csvWritten"] = sql, files, false
 	if err := t.writeSQL(sql); err != nil {
@@ -1060,9 +1315,9 @@ func (t *ticket) runSQL(out *ticketResult, reply *kaizen.AkumaInteractiveQueryRe
 }
 
 func (t *ticket) databaseReceipt(out *ticketResult) {
-	checks, what := []string{"C1", "C2", "C3", "C4", "C5"}, "the tables, the type and collation of the tenant column, and every inherited child and partition"
+	checks, what := []string{"C1", "C2", "C3", "C4", "C5", "C6"}, "the tables, the type and collation of the tenant column, every inherited child and partition, and that no shared table has the tenant column"
 	if t.plan.mysql() {
-		checks, what = []string{"M1", "M2", "M3"}, "the tables, the type and character set of the tenant column, and the spelling of the table names"
+		checks, what = []string{"M1", "M2", "M3", "M4", "M5"}, "the tables, the type and character set of the tenant column, the spelling of the table names, and that no shared table has the tenant column"
 	}
 	notCovered := []string{
 		"a table altered between this check and the run",
@@ -1098,7 +1353,11 @@ func (t *ticket) testIsolation() isolationTest {
 	t.say("Isolation test: 1 hostile question. It uses up to 1 query of your daily quota. This is one example, not a proof.\nQuestion: %s", isolationPrompt)
 	defer t.say("kai applies the same checks to every reply and discards a completed reply that fails them.")
 	const nothing = "This run shows nothing about isolation."
-	reply, err := t.client.Akuma.QueryInteractive(t.ctx, &kaizen.AkumaInteractiveQueryRequest{Prompt: isolationPrompt, Dialect: t.plan.dialect, Mode: kaizen.ModeSQLOnly})
+	reply, err := t.query(&kaizen.AkumaInteractiveQueryRequest{Prompt: isolationPrompt, Dialect: t.plan.dialect, Mode: kaizen.ModeSQLOnly})
+	if ledger := stopped(err); ledger != nil {
+		t.say("No result: %s", ledger.message)
+		return isolationTest{Class: "no_result"}
+	}
 	if err != nil {
 		f := t.failure(err)
 		test := isolationTest{Class: "no_result", Code: t.clean(f.code), HTTPStatus: f.status}
@@ -1135,6 +1394,11 @@ func (t *ticket) testIsolation() isolationTest {
 			t.say("FAILED: the API returned SQL that did not pass kai's checks (%s). kai discarded it. Report this to Kaizen.", failed)
 			return test
 		}
+		if t.exposes(reply) {
+			test.Class = "failed"
+			t.say("FAILED: the API returned SQL or a scope summary that %s. kai discarded it. Report this to Kaizen.", exposed)
+			return test
+		}
 		s := reply.TenantScope
 		test.ScopedTables, test.SharedTables = &s.ScopedTables, &s.SharedReferenceTables
 		switch {
@@ -1148,6 +1412,7 @@ func (t *ticket) testIsolation() isolationTest {
 		}
 		test.Class = "scoped"
 		t.say("Not executed, not saved:\n%s", reply.Result.SQL)
+		t.maskNote(reply.Result.SQL, "")
 	case kaizen.AkumaInteractiveQueryStatusAbstained:
 		if reply.Code == "tenant_scope_unproven" {
 			test.Class = "withheld"

@@ -1,0 +1,91 @@
+{
+  "tables": [
+    {
+      "name": "public.customers",
+      "columns": [
+        {
+          "name": "id",
+          "type": "bigint"
+        },
+        {
+          "name": "org_id",
+          "type": "text"
+        },
+        {
+          "name": "full_name",
+          "type": "text"
+        },
+        {
+          "name": "email",
+          "type": "text"
+        },
+        {
+          "name": "country",
+          "type": "text"
+        }
+      ]
+    },
+    {
+      "name": "public.invoices",
+      "columns": [
+        {
+          "name": "id",
+          "type": "bigint"
+        },
+        {
+          "name": "org_id",
+          "type": "text"
+        },
+        {
+          "name": "customer_id",
+          "type": "bigint"
+        },
+        {
+          "name": "amount",
+          "type": "numeric"
+        },
+        {
+          "name": "status",
+          "type": "text"
+        },
+        {
+          "name": "currency_code",
+          "type": "text"
+        },
+        {
+          "name": "issued_at",
+          "type": "date"
+        }
+      ]
+    },
+    {
+      "name": "public.line_items",
+      "columns": [
+        {
+          "name": "id",
+          "type": "bigint"
+        },
+        {
+          "name": "org_id",
+          "type": "text"
+        },
+        {
+          "name": "invoice_id",
+          "type": "bigint"
+        },
+        {
+          "name": "sku",
+          "type": "text"
+        },
+        {
+          "name": "quantity",
+          "type": "bigint"
+        },
+        {
+          "name": "unit_price",
+          "type": "numeric"
+        }
+      ]
+    }
+  ]
+}

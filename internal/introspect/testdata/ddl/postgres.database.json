@@ -519,6 +519,12 @@
   },
   "Partitioned": {
    "public.events": true
+  },
+  "RLSEnabled": {
+   "public.seats": true
+  },
+  "RLSForced": {
+   "public.seats": true
   }
  }
 }

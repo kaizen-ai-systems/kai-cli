@@ -1,0 +1,27 @@
+{
+  "setup": [
+    "CREATE COLLATION NS.nocase (provider = icu, locale = 'und-u-ks-level2', deterministic = false)",
+    "CREATE DOMAIN NS.code AS text COLLATE NS.nocase NOT NULL",
+    "CREATE TYPE NS.state AS ENUM ('open', 'paid')",
+    "CREATE TABLE NS.t (id bigint NOT NULL, amount numeric, currency text NOT NULL, currency_c varchar(3) COLLATE \"C\", currency_nocase text COLLATE NS.nocase NOT NULL, currency_domain NS.code, state NS.state NOT NULL, tags text[] NOT NULL, period int4range, dropped int)",
+    "ALTER TABLE NS.t DROP COLUMN dropped",
+    "CREATE TABLE NS.parent (code text NOT NULL)",
+    "CREATE TABLE NS.child () INHERITS (NS.parent)",
+    "CREATE TABLE NS.parted (code text NOT NULL) PARTITION BY LIST (code)",
+    "CREATE TABLE NS.parted_a PARTITION OF NS.parted DEFAULT"
+  ],
+  "columns": {
+    "child.code": {"type": "text", "nullable": false, "facts": {"notNull": true, "typeKind": "base", "collation": "default", "collationDeterministic": true}},
+    "parent.code": {"type": "text", "nullable": false, "facts": {"notNull": false, "typeKind": "base", "collation": "default", "collationDeterministic": true}},
+    "parted.code": {"type": "text", "nullable": false, "facts": {"notNull": true, "typeKind": "base", "collation": "default", "collationDeterministic": true}},
+    "t.amount": {"type": "numeric", "nullable": true, "facts": {"notNull": false, "typeKind": "base"}},
+    "t.currency": {"type": "text", "nullable": false, "facts": {"notNull": true, "typeKind": "base", "collation": "default", "collationDeterministic": true}},
+    "t.currency_c": {"type": "character varying", "nullable": true, "facts": {"notNull": false, "typeKind": "base", "collation": "C", "collationDeterministic": true}},
+    "t.currency_domain": {"type": "text", "nullable": false, "facts": {"notNull": false, "typeKind": "domain", "collation": "nocase", "collationDeterministic": false}},
+    "t.currency_nocase": {"type": "text", "nullable": false, "facts": {"notNull": true, "typeKind": "base", "collation": "nocase", "collationDeterministic": false}},
+    "t.id": {"type": "bigint", "nullable": false, "facts": {"notNull": true, "typeKind": "base"}},
+    "t.period": {"type": "int4range", "nullable": true, "facts": {"notNull": false, "typeKind": "other"}},
+    "t.state": {"type": "USER-DEFINED", "nullable": false, "facts": {"notNull": true, "typeKind": "other"}},
+    "t.tags": {"type": "ARRAY", "nullable": false, "facts": {"notNull": true, "typeKind": "other", "collation": "default", "collationDeterministic": true}}
+  }
+}
