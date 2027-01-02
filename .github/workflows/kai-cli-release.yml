@@ -1,0 +1,959 @@
+name: Release kai
+
+# Install as .github/workflows/kai-cli-release.yml in kaizen-ai-systems/kai-cli.
+#
+# A release run starts with the push of a version tag and runs build, attest, verify, github-release
+# and npm in that order. Nothing is distributed before verify has checked all 21 files of the release.
+# A verification run is started by hand on the tag and runs verify-completed alone. It only reads:
+#
+#   gh workflow run kai-cli-release.yml --repo kaizen-ai-systems/kai-cli --ref vX.Y.Z
+#
+# A failed job is a stop. The owner inspects it first. When the owner then authorizes a retry, use
+# "Re-run failed jobs" and never "Re-run all jobs", which builds again.
+on:
+  push:
+    tags: ['v*']
+  workflow_dispatch: {}
+
+concurrency:
+  group: release-kai-${{ github.ref }}
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+defaults:
+  run:
+    shell: bash
+
+jobs:
+  build:
+    if: github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v')
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    outputs:
+      subjects_digest: ${{ steps.identity.outputs.subjects_digest }}
+    steps:
+      - name: Set TAG and VERSION
+        run: |
+          set -euo pipefail
+          # TAG (v1.2.3) names the Git ref, the release and what kai --version prints. VERSION (1.2.3)
+          # names the files and the npm versions. The file lists come from VERSION, never from a directory.
+          TAG="$GITHUB_REF_NAME"
+          [[ "$TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]] || { echo "::error::The tag must look like v1.2.3."; exit 1; }
+          VERSION="${TAG#v}"
+          archives="" executables="" tarballs=""
+          for target in darwin_amd64 darwin_arm64 linux_amd64 linux_arm64; do
+            archives+="kai_${VERSION}_$target.tar.gz "
+            executables+="kai_${VERSION}_$target "
+          done
+          for target in windows_amd64 windows_arm64; do
+            archives+="kai_${VERSION}_$target.zip "
+            executables+="kai_${VERSION}_$target.exe "
+          done
+          # The wrapper is last, so npm gets it after the six packages that it names.
+          for package in kai-darwin-arm64 kai-darwin-x64 kai-linux-arm64 kai-linux-x64 kai-win32-arm64 kai-win32-x64 kai; do
+            tarballs+="kaizen-ai-systems-$package-$VERSION.tgz "
+          done
+          {
+            echo "TAG=$TAG"
+            echo "VERSION=$VERSION"
+            echo "ARCHIVES=$archives"
+            echo "EXECUTABLES=$executables"
+            echo "TARBALLS=$tarballs"
+            echo "SUBJECTS=$archives$executables${tarballs}checksums.txt executables.txt"
+          } >> "$GITHUB_ENV"
+      - name: Check out the tag
+        uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - name: Require a commit merged to main
+        run: |
+          set -euo pipefail
+          git fetch --no-tags origin refs/heads/main:refs/remotes/origin/main
+          git merge-base --is-ancestor "$GITHUB_SHA" origin/main || { echo "::error::$TAG is not on main."; exit 1; }
+      - name: Set up Go
+        uses: actions/setup-go@924ae3a1cded613372ab5595356fb5720e22ba16 # v6
+        with:
+          go-version-file: go.mod
+          cache: false
+      - name: Set up Node
+        uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444 # v5
+        with:
+          node-version: "^22.14.0"
+      - name: Run the tests
+        run: |
+          set -euo pipefail
+          go vet ./...
+          go test ./...
+          node --test npm/build-packages.test.mjs npm/launcher.test.mjs
+      - name: Install the pinned GoReleaser
+        env:
+          GORELEASER_VERSION: v2.20.7
+          GORELEASER_SHA256: 64e922d54505a8ac65e01b8d494833092c28310c49f4601a41a9d5bc7cda8553
+        run: |
+          set -euo pipefail
+          directory="$RUNNER_TEMP/goreleaser"
+          mkdir "$directory"
+          curl -fsSL --proto '=https' --proto-redir '=https' --max-time 300 -o "$directory.tar.gz" \
+            "https://github.com/goreleaser/goreleaser/releases/download/$GORELEASER_VERSION/goreleaser_Linux_x86_64.tar.gz"
+          [[ "$(sha256sum < "$directory.tar.gz" | cut -d ' ' -f 1)" == "$GORELEASER_SHA256" ]] \
+            || { echo "::error::GoReleaser $GORELEASER_VERSION does not have the pinned SHA-256."; exit 1; }
+          tar -xzf "$directory.tar.gz" -C "$directory" goreleaser
+          echo "$directory" >> "$GITHUB_PATH"
+      - name: Build the archives
+        run: GORELEASER_CURRENT_TAG="$TAG" goreleaser release --clean --skip=publish,announce
+      - name: Extract the six executables
+        run: |
+          set -euo pipefail
+          # extract_executable ARCHIVE FILE unpacks ARCHIVE into a new directory and moves its executable to
+          # FILE. The archive must hold exactly kai (or kai.exe), LICENSE and README.md.
+          extract_executable() {
+            local archive="$1" file="$2" member=kai directory entries
+            directory="$(mktemp -d "$RUNNER_TEMP/archive.XXXXXX")"
+            if [[ "$archive" == *.zip ]]; then
+              member=kai.exe
+              entries="$(unzip -Z1 "$archive")"
+            else
+              entries="$(tar -tzf "$archive")"
+            fi
+            diff <(printf '%s\n' LICENSE README.md "$member") <(LC_ALL=C sort <<< "$entries") \
+              || { echo "::error::$archive does not hold exactly $member, LICENSE and README.md."; exit 1; }
+            if [[ "$archive" == *.zip ]]; then
+              unzip -q "$archive" -d "$directory"
+            else
+              tar -xzf "$archive" -C "$directory"
+            fi
+            [[ -f "$directory/$member" && ! -L "$directory/$member" ]] \
+              || { echo "::error::$member in $archive is not a regular file."; exit 1; }
+            mv "$directory/$member" "$file"
+          }
+          read -ra archives <<< "$ARCHIVES"
+          read -ra executables <<< "$EXECUTABLES"
+          mkdir subjects
+          for i in "${!archives[@]}"; do
+            extract_executable "dist/${archives[$i]}" "subjects/${executables[$i]}"
+          done
+      - name: Compare with the build output
+        run: |
+          set -euo pipefail
+          for name in $EXECUTABLES; do
+            target="${name#"kai_${VERSION}_"}"
+            target="${target%.exe}"
+            linked="$(jq -er --arg os "${target%_*}" --arg arch "${target#*_}" '
+              [.[] | select(.type == "Binary" and .goos == $os and .goarch == $arch) | .path] | select(length == 1) | .[0]
+            ' dist/artifacts.json)" || { echo "::error::GoReleaser did not build exactly one executable for $target."; exit 1; }
+            cmp "$linked" "subjects/$name" || { echo "::error::$name is not the executable that GoReleaser built."; exit 1; }
+          done
+      - name: Write executables.txt
+        working-directory: subjects
+        run: |
+          set -euo pipefail
+          # require_exact_manifest FILE NAME... fails unless FILE has one line "<sha256>  <name>" for each
+          # NAME and nothing else: no other name, no name twice, no path and no empty line.
+          require_exact_manifest() {
+            local file="$1"
+            shift
+            if LC_ALL=C grep -Evq '^[0-9a-f]{64}  [A-Za-z0-9._-]+$' "$file"; then
+              echo "::error::$file has a line that is not a SHA-256, two spaces and a file name."
+              exit 1
+            fi
+            diff <(printf '%s\n' "$@" | LC_ALL=C sort) <(cut -c 67- "$file" | LC_ALL=C sort) \
+              || { echo "::error::$file does not name exactly the $# expected files, once each."; exit 1; }
+          }
+          read -ra executables <<< "$EXECUTABLES"
+          sha256sum "${executables[@]}" > executables.txt
+          require_exact_manifest executables.txt "${executables[@]}"
+      - name: Inspect the six executables
+        working-directory: subjects
+        run: |
+          set -euo pipefail
+          for name in $EXECUTABLES; do
+            stamp="$(go version -m "$name")"
+            # An untracked file in the checkout is enough for vcs.modified=true, so dist/ is in .gitignore.
+            if ! grep -Fxq "$(printf '\tbuild\tvcs.modified=false')" <<< "$stamp" \
+               || ! grep -Fxq "$(printf '\tbuild\tvcs.revision=%s' "$GITHUB_SHA")" <<< "$stamp"; then
+              echo "::error::$name was not built from a clean checkout of $GITHUB_SHA."
+              exit 1
+            fi
+            # The verifier and every other private package stay on the server.
+            modules="$(awk '$1 == "mod" || $1 == "dep" || $1 == "=>" { print $1, $2 }' <<< "$stamp")"
+            [[ "$(awk '$1 == "mod" { print $2 }' <<< "$modules")" == github.com/kaizen-ai-systems/kai-cli ]] \
+              || { echo "::error::The main module of $name is not github.com/kaizen-ai-systems/kai-cli."; exit 1; }
+            others="$(awk 'tolower($2) ~ /kaizen/ && $2 !~ /^github\.com\/kaizen-ai-systems\/(kai-cli|sdk-go)$/ { print $2 }' <<< "$modules")"
+            [[ -z "$others" ]] || { echo "::error::$name links a module that must not ship: $others"; exit 1; }
+          done
+          # The files that were inspected are still the files of the manifest.
+          sha256sum --check --strict executables.txt
+      - name: Check the version of the runner's own target
+        run: |
+          set -euo pipefail
+          printed="$("./subjects/kai_${VERSION}_$(go env GOOS)_$(go env GOARCH)" --version)"
+          [[ "$printed" == "kai $TAG" ]] || { echo "::error::The executable prints '$printed', expected 'kai $TAG'."; exit 1; }
+      - name: Build the seven npm packages
+        run: node npm/build-packages.mjs subjects "$TAG" out/npm
+      - name: Pack the seven npm packages
+        run: |
+          set -euo pipefail
+          for directory in out/npm/*/; do
+            npm pack --json --pack-destination subjects "./$directory" >> "$RUNNER_TEMP/packed.json"
+          done
+          jq -s 'map(.[0] | { (.filename): .integrity }) | add' "$RUNNER_TEMP/packed.json" > npm-integrity.json
+      - name: Inspect the seven real tarballs
+        run: |
+          set -euo pipefail
+          for name in $TARBALLS; do
+            package="${name#kaizen-ai-systems-}"
+            package="${package%"-$VERSION.tgz"}"
+            case "$package" in
+              kai) executable=bin/kai.js members=(LICENSE README.md "$executable" package.json) ;;
+              kai-win32-*) executable=bin/kai.exe members=(LICENSE "$executable" package.json) ;;
+              *) executable=bin/kai members=(LICENSE "$executable" package.json) ;;
+            esac
+            diff <(printf 'package/%s\n' "${members[@]}") <(tar -tzf "subjects/$name" | LC_ALL=C sort) \
+              || { echo "::error::$name does not hold exactly the expected files."; exit 1; }
+            # The type and the mode come from the archive itself, because the umask changes an extracted file.
+            listed="$(tar -tvzf "subjects/$name" | awk -v member="package/$executable" '$NF == member { print $1 }')"
+            [[ "$listed" == -rwxr-xr-x ]] \
+              || { echo "::error::$executable in $name is not a regular file with the mode 0755."; exit 1; }
+            directory="$(mktemp -d "$RUNNER_TEMP/tarball.XXXXXX")"
+            tar -xzf "subjects/$name" -C "$directory"
+            if [[ "$package" != kai ]]; then
+              # npm says win32 and x64 where Go says windows and amd64.
+              target="${package#kai-}"
+              target="${target/win32/windows}"
+              target="${target/x64/amd64}"
+              cmp "$directory/package/$executable" "subjects/kai_${VERSION}_${target/-/_}${executable#bin/kai}" \
+                || { echo "::error::The executable in $name is not the executable of its target."; exit 1; }
+            fi
+            # The wrapper names the six platform packages at this version. A platform package names its system.
+            jq -e --arg package "$package" --arg version "$VERSION" --arg tarballs "$TARBALLS" '
+              def package_of: ltrimstr("kaizen-ai-systems-") | rtrimstr("-" + $version + ".tgz");
+              .name == "@kaizen-ai-systems/" + $package and .version == $version
+              and (has("scripts") or has("private") | not)
+              and if $package == "kai" then
+                .optionalDependencies == ($tarballs | split(" ") | map(select(length > 0) | package_of | select(. != "kai")
+                  | { ("@kaizen-ai-systems/" + .): $version }) | add)
+              else
+                .preferUnplugged == true and (has("bin") | not) and "kai-" + .os[0] + "-" + .cpu[0] == $package
+                and (.os | length) == 1 and (.cpu | length) == 1
+              end
+            ' "$directory/package/package.json" > /dev/null || { echo "::error::$name has the wrong package.json."; exit 1; }
+          done
+      - name: Copy the six archives and checksums.txt
+        working-directory: subjects
+        run: |
+          set -euo pipefail
+          # require_exact_manifest FILE NAME... fails unless FILE has one line "<sha256>  <name>" for each
+          # NAME and nothing else: no other name, no name twice, no path and no empty line.
+          require_exact_manifest() {
+            local file="$1"
+            shift
+            if LC_ALL=C grep -Evq '^[0-9a-f]{64}  [A-Za-z0-9._-]+$' "$file"; then
+              echo "::error::$file has a line that is not a SHA-256, two spaces and a file name."
+              exit 1
+            fi
+            diff <(printf '%s\n' "$@" | LC_ALL=C sort) <(cut -c 67- "$file" | LC_ALL=C sort) \
+              || { echo "::error::$file does not name exactly the $# expected files, once each."; exit 1; }
+          }
+          read -ra archives <<< "$ARCHIVES"
+          cp "${archives[@]/#/../dist/}" ../dist/checksums.txt .
+          require_exact_manifest checksums.txt "${archives[@]}"
+          sha256sum --check --strict checksums.txt
+      - name: Write subjects.sha256 and the artifact identity
+        id: identity
+        working-directory: subjects
+        run: |
+          set -euo pipefail
+          # require_exact_manifest FILE NAME... fails unless FILE has one line "<sha256>  <name>" for each
+          # NAME and nothing else: no other name, no name twice, no path and no empty line.
+          require_exact_manifest() {
+            local file="$1"
+            shift
+            if LC_ALL=C grep -Evq '^[0-9a-f]{64}  [A-Za-z0-9._-]+$' "$file"; then
+              echo "::error::$file has a line that is not a SHA-256, two spaces and a file name."
+              exit 1
+            fi
+            diff <(printf '%s\n' "$@" | LC_ALL=C sort) <(cut -c 67- "$file" | LC_ALL=C sort) \
+              || { echo "::error::$file does not name exactly the $# expected files, once each."; exit 1; }
+          }
+          read -ra subjects <<< "$SUBJECTS"
+          # Part 1: subjects/ holds exactly the 21 expected files.
+          diff <(printf '%s\n' "${subjects[@]}" | LC_ALL=C sort) <(find . -mindepth 1 | sed 's|^\./||' | LC_ALL=C sort) \
+            || { echo "::error::subjects/ does not hold exactly the ${#subjects[@]} expected files."; exit 1; }
+          # Part 2: the manifest names exactly those files. Part 3: every hash matches.
+          printf '%s\n' "${subjects[@]}" | LC_ALL=C sort | xargs sha256sum > ../subjects.sha256
+          require_exact_manifest ../subjects.sha256 "${subjects[@]}"
+          sha256sum --check --strict ../subjects.sha256
+          # The later jobs accept only the artifact whose manifest has this digest.
+          echo "subjects_digest=$(sha256sum < ../subjects.sha256 | cut -d ' ' -f 1)" >> "$GITHUB_OUTPUT"
+      - name: Upload the release files
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: release-files
+          path: |
+            subjects/
+            subjects.sha256
+            npm-integrity.json
+          if-no-files-found: error
+          retention-days: 30
+
+  attest:
+    needs: [build]
+    if: github.repository == 'kaizen-ai-systems/kai-cli' && startsWith(github.ref, 'refs/tags/v')
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    environment: release
+    permissions:
+      contents: read
+      id-token: write
+      attestations: write
+    steps:
+      - name: Set TAG and VERSION
+        run: |
+          set -euo pipefail
+          # TAG (v1.2.3) names the Git ref, the release and what kai --version prints. VERSION (1.2.3)
+          # names the files and the npm versions. The file lists come from VERSION, never from a directory.
+          TAG="$GITHUB_REF_NAME"
+          [[ "$TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]] || { echo "::error::The tag must look like v1.2.3."; exit 1; }
+          VERSION="${TAG#v}"
+          archives="" executables="" tarballs=""
+          for target in darwin_amd64 darwin_arm64 linux_amd64 linux_arm64; do
+            archives+="kai_${VERSION}_$target.tar.gz "
+            executables+="kai_${VERSION}_$target "
+          done
+          for target in windows_amd64 windows_arm64; do
+            archives+="kai_${VERSION}_$target.zip "
+            executables+="kai_${VERSION}_$target.exe "
+          done
+          # The wrapper is last, so npm gets it after the six packages that it names.
+          for package in kai-darwin-arm64 kai-darwin-x64 kai-linux-arm64 kai-linux-x64 kai-win32-arm64 kai-win32-x64 kai; do
+            tarballs+="kaizen-ai-systems-$package-$VERSION.tgz "
+          done
+          {
+            echo "TAG=$TAG"
+            echo "VERSION=$VERSION"
+            echo "ARCHIVES=$archives"
+            echo "EXECUTABLES=$executables"
+            echo "TARBALLS=$tarballs"
+            echo "SUBJECTS=$archives$executables${tarballs}checksums.txt executables.txt"
+          } >> "$GITHUB_ENV"
+      - name: Download the release files
+        uses: actions/download-artifact@634f93cb2916e3fdff6788551b99b062d0335ce0 # v5
+        with:
+          name: release-files
+      - name: Inventory check
+        working-directory: subjects
+        env:
+          SUBJECTS_DIGEST: ${{ needs.build.outputs.subjects_digest }}
+        run: |
+          set -euo pipefail
+          # require_exact_manifest FILE NAME... fails unless FILE has one line "<sha256>  <name>" for each
+          # NAME and nothing else: no other name, no name twice, no path and no empty line.
+          require_exact_manifest() {
+            local file="$1"
+            shift
+            if LC_ALL=C grep -Evq '^[0-9a-f]{64}  [A-Za-z0-9._-]+$' "$file"; then
+              echo "::error::$file has a line that is not a SHA-256, two spaces and a file name."
+              exit 1
+            fi
+            diff <(printf '%s\n' "$@" | LC_ALL=C sort) <(cut -c 67- "$file" | LC_ALL=C sort) \
+              || { echo "::error::$file does not name exactly the $# expected files, once each."; exit 1; }
+          }
+          read -ra subjects <<< "$SUBJECTS"
+          # Part 1: subjects/ holds exactly the 21 expected files.
+          diff <(printf '%s\n' "${subjects[@]}" | LC_ALL=C sort) <(find . -mindepth 1 | sed 's|^\./||' | LC_ALL=C sort) \
+            || { echo "::error::subjects/ does not hold exactly the ${#subjects[@]} expected files."; exit 1; }
+          # Part 2: the manifest names exactly those files. Part 3: every hash matches.
+          require_exact_manifest ../subjects.sha256 "${subjects[@]}"
+          sha256sum --check --strict ../subjects.sha256
+          # Part 4: these are the files of the build job of this run.
+          [[ "$SUBJECTS_DIGEST" =~ ^[0-9a-f]{64}$ ]] || { echo "::error::The build job gave no SHA-256 as subjects_digest."; exit 1; }
+          [[ "$(sha256sum < ../subjects.sha256 | cut -d ' ' -f 1)" == "$SUBJECTS_DIGEST" ]] \
+            || { echo "::error::subjects.sha256 is not the manifest that the build job wrote."; exit 1; }
+      - name: Attest the 21 subjects
+        uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
+        with:
+          subject-path: subjects/*
+
+  verify:
+    needs: [build, attest]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    permissions:
+      contents: read
+      attestations: read
+    steps:
+      - name: Set TAG and VERSION
+        run: |
+          set -euo pipefail
+          # TAG (v1.2.3) names the Git ref, the release and what kai --version prints. VERSION (1.2.3)
+          # names the files and the npm versions. The file lists come from VERSION, never from a directory.
+          TAG="$GITHUB_REF_NAME"
+          [[ "$TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]] || { echo "::error::The tag must look like v1.2.3."; exit 1; }
+          VERSION="${TAG#v}"
+          archives="" executables="" tarballs=""
+          for target in darwin_amd64 darwin_arm64 linux_amd64 linux_arm64; do
+            archives+="kai_${VERSION}_$target.tar.gz "
+            executables+="kai_${VERSION}_$target "
+          done
+          for target in windows_amd64 windows_arm64; do
+            archives+="kai_${VERSION}_$target.zip "
+            executables+="kai_${VERSION}_$target.exe "
+          done
+          # The wrapper is last, so npm gets it after the six packages that it names.
+          for package in kai-darwin-arm64 kai-darwin-x64 kai-linux-arm64 kai-linux-x64 kai-win32-arm64 kai-win32-x64 kai; do
+            tarballs+="kaizen-ai-systems-$package-$VERSION.tgz "
+          done
+          {
+            echo "TAG=$TAG"
+            echo "VERSION=$VERSION"
+            echo "ARCHIVES=$archives"
+            echo "EXECUTABLES=$executables"
+            echo "TARBALLS=$tarballs"
+            echo "SUBJECTS=$archives$executables${tarballs}checksums.txt executables.txt"
+          } >> "$GITHUB_ENV"
+      - name: Download the release files
+        uses: actions/download-artifact@634f93cb2916e3fdff6788551b99b062d0335ce0 # v5
+        with:
+          name: release-files
+      - name: Inventory check
+        working-directory: subjects
+        env:
+          SUBJECTS_DIGEST: ${{ needs.build.outputs.subjects_digest }}
+        run: |
+          set -euo pipefail
+          # require_exact_manifest FILE NAME... fails unless FILE has one line "<sha256>  <name>" for each
+          # NAME and nothing else: no other name, no name twice, no path and no empty line.
+          require_exact_manifest() {
+            local file="$1"
+            shift
+            if LC_ALL=C grep -Evq '^[0-9a-f]{64}  [A-Za-z0-9._-]+$' "$file"; then
+              echo "::error::$file has a line that is not a SHA-256, two spaces and a file name."
+              exit 1
+            fi
+            diff <(printf '%s\n' "$@" | LC_ALL=C sort) <(cut -c 67- "$file" | LC_ALL=C sort) \
+              || { echo "::error::$file does not name exactly the $# expected files, once each."; exit 1; }
+          }
+          read -ra subjects <<< "$SUBJECTS"
+          # Part 1: subjects/ holds exactly the 21 expected files.
+          diff <(printf '%s\n' "${subjects[@]}" | LC_ALL=C sort) <(find . -mindepth 1 | sed 's|^\./||' | LC_ALL=C sort) \
+            || { echo "::error::subjects/ does not hold exactly the ${#subjects[@]} expected files."; exit 1; }
+          # Part 2: the manifest names exactly those files. Part 3: every hash matches.
+          require_exact_manifest ../subjects.sha256 "${subjects[@]}"
+          sha256sum --check --strict ../subjects.sha256
+          # Part 4: these are the files of the build job of this run.
+          [[ "$SUBJECTS_DIGEST" =~ ^[0-9a-f]{64}$ ]] || { echo "::error::The build job gave no SHA-256 as subjects_digest."; exit 1; }
+          [[ "$(sha256sum < ../subjects.sha256 | cut -d ' ' -f 1)" == "$SUBJECTS_DIGEST" ]] \
+            || { echo "::error::subjects.sha256 is not the manifest that the build job wrote."; exit 1; }
+      - name: Verify the attestation of each subject
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          for name in $SUBJECTS; do
+            gh attestation verify "subjects/$name" --repo kaizen-ai-systems/kai-cli \
+              --signer-workflow kaizen-ai-systems/kai-cli/.github/workflows/kai-cli-release.yml \
+              --source-ref "refs/tags/$TAG" --source-digest "$GITHUB_SHA" \
+              --deny-self-hosted-runners \
+              || { echo "::error::$name has no attestation of this workflow for $TAG and this commit."; exit 1; }
+          done
+      - name: Check the entries of checksums.txt
+        run: |
+          set -euo pipefail
+          # require_exact_manifest FILE NAME... fails unless FILE has one line "<sha256>  <name>" for each
+          # NAME and nothing else: no other name, no name twice, no path and no empty line.
+          require_exact_manifest() {
+            local file="$1"
+            shift
+            if LC_ALL=C grep -Evq '^[0-9a-f]{64}  [A-Za-z0-9._-]+$' "$file"; then
+              echo "::error::$file has a line that is not a SHA-256, two spaces and a file name."
+              exit 1
+            fi
+            diff <(printf '%s\n' "$@" | LC_ALL=C sort) <(cut -c 67- "$file" | LC_ALL=C sort) \
+              || { echo "::error::$file does not name exactly the $# expected files, once each."; exit 1; }
+          }
+          read -ra names <<< "$ARCHIVES"
+          require_exact_manifest subjects/checksums.txt "${names[@]}"
+      - name: Check the entries of executables.txt
+        run: |
+          set -euo pipefail
+          # require_exact_manifest FILE NAME... fails unless FILE has one line "<sha256>  <name>" for each
+          # NAME and nothing else: no other name, no name twice, no path and no empty line.
+          require_exact_manifest() {
+            local file="$1"
+            shift
+            if LC_ALL=C grep -Evq '^[0-9a-f]{64}  [A-Za-z0-9._-]+$' "$file"; then
+              echo "::error::$file has a line that is not a SHA-256, two spaces and a file name."
+              exit 1
+            fi
+            diff <(printf '%s\n' "$@" | LC_ALL=C sort) <(cut -c 67- "$file" | LC_ALL=C sort) \
+              || { echo "::error::$file does not name exactly the $# expected files, once each."; exit 1; }
+          }
+          read -ra names <<< "$EXECUTABLES"
+          require_exact_manifest subjects/executables.txt "${names[@]}"
+      - name: Check the hashes of the archives
+        working-directory: subjects
+        run: sha256sum --check --strict checksums.txt
+      - name: Check the hashes of the executables
+        working-directory: subjects
+        run: sha256sum --check --strict executables.txt
+      - name: Compare the executable in each archive
+        run: |
+          set -euo pipefail
+          # extract_executable ARCHIVE FILE unpacks ARCHIVE into a new directory and moves its executable to
+          # FILE. The archive must hold exactly kai (or kai.exe), LICENSE and README.md.
+          extract_executable() {
+            local archive="$1" file="$2" member=kai directory entries
+            directory="$(mktemp -d "$RUNNER_TEMP/archive.XXXXXX")"
+            if [[ "$archive" == *.zip ]]; then
+              member=kai.exe
+              entries="$(unzip -Z1 "$archive")"
+            else
+              entries="$(tar -tzf "$archive")"
+            fi
+            diff <(printf '%s\n' LICENSE README.md "$member") <(LC_ALL=C sort <<< "$entries") \
+              || { echo "::error::$archive does not hold exactly $member, LICENSE and README.md."; exit 1; }
+            if [[ "$archive" == *.zip ]]; then
+              unzip -q "$archive" -d "$directory"
+            else
+              tar -xzf "$archive" -C "$directory"
+            fi
+            [[ -f "$directory/$member" && ! -L "$directory/$member" ]] \
+              || { echo "::error::$member in $archive is not a regular file."; exit 1; }
+            mv "$directory/$member" "$file"
+          }
+          read -ra archives <<< "$ARCHIVES"
+          read -ra executables <<< "$EXECUTABLES"
+          for i in "${!archives[@]}"; do
+            extract_executable "subjects/${archives[$i]}" "$RUNNER_TEMP/${executables[$i]}"
+            cmp "$RUNNER_TEMP/${executables[$i]}" "subjects/${executables[$i]}" \
+              || { echo "::error::The executable in ${archives[$i]} is not ${executables[$i]}."; exit 1; }
+          done
+      - name: Compare the executable in each platform tarball
+        run: |
+          set -euo pipefail
+          for name in $TARBALLS; do
+            package="${name#kaizen-ai-systems-}"
+            package="${package%"-$VERSION.tgz"}"
+            [[ "$package" != kai ]] || continue
+            # npm says win32 and x64 where Go says windows and amd64.
+            target="${package#kai-}"
+            target="${target/win32/windows}"
+            target="${target/x64/amd64}"
+            ext=""
+            [[ "$target" != windows-* ]] || ext=.exe
+            tar -xOzf "subjects/$name" "package/bin/kai$ext" | cmp - "subjects/kai_${VERSION}_${target/-/_}$ext" \
+              || { echo "::error::The executable in $name is not the executable of its target."; exit 1; }
+          done
+      - name: Compare the integrity of each tarball
+        run: |
+          set -euo pipefail
+          diff <(tr -s ' ' '\n' <<< "$TARBALLS" | sed '/^$/d' | LC_ALL=C sort) <(jq -r 'keys[]' npm-integrity.json | LC_ALL=C sort) \
+            || { echo "::error::npm-integrity.json does not name exactly the seven tarballs."; exit 1; }
+          for name in $TARBALLS; do
+            integrity="sha512-$(openssl dgst -sha512 -binary "subjects/$name" | openssl base64 -A)"
+            [[ "$(jq -r --arg name "$name" '.[$name]' npm-integrity.json)" == "$integrity" ]] \
+              || { echo "::error::$name does not have the integrity in npm-integrity.json."; exit 1; }
+          done
+
+  github-release:
+    needs: [build, verify]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    environment: release
+    permissions:
+      contents: write
+    steps:
+      - name: Set TAG and VERSION
+        run: |
+          set -euo pipefail
+          # TAG (v1.2.3) names the Git ref, the release and what kai --version prints. VERSION (1.2.3)
+          # names the files and the npm versions. The file lists come from VERSION, never from a directory.
+          TAG="$GITHUB_REF_NAME"
+          [[ "$TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]] || { echo "::error::The tag must look like v1.2.3."; exit 1; }
+          VERSION="${TAG#v}"
+          archives="" executables="" tarballs=""
+          for target in darwin_amd64 darwin_arm64 linux_amd64 linux_arm64; do
+            archives+="kai_${VERSION}_$target.tar.gz "
+            executables+="kai_${VERSION}_$target "
+          done
+          for target in windows_amd64 windows_arm64; do
+            archives+="kai_${VERSION}_$target.zip "
+            executables+="kai_${VERSION}_$target.exe "
+          done
+          # The wrapper is last, so npm gets it after the six packages that it names.
+          for package in kai-darwin-arm64 kai-darwin-x64 kai-linux-arm64 kai-linux-x64 kai-win32-arm64 kai-win32-x64 kai; do
+            tarballs+="kaizen-ai-systems-$package-$VERSION.tgz "
+          done
+          {
+            echo "TAG=$TAG"
+            echo "VERSION=$VERSION"
+            echo "ARCHIVES=$archives"
+            echo "EXECUTABLES=$executables"
+            echo "TARBALLS=$tarballs"
+            echo "SUBJECTS=$archives$executables${tarballs}checksums.txt executables.txt"
+          } >> "$GITHUB_ENV"
+      - name: Download the release files
+        uses: actions/download-artifact@634f93cb2916e3fdff6788551b99b062d0335ce0 # v5
+        with:
+          name: release-files
+      - name: Inventory check
+        working-directory: subjects
+        env:
+          SUBJECTS_DIGEST: ${{ needs.build.outputs.subjects_digest }}
+        run: |
+          set -euo pipefail
+          # require_exact_manifest FILE NAME... fails unless FILE has one line "<sha256>  <name>" for each
+          # NAME and nothing else: no other name, no name twice, no path and no empty line.
+          require_exact_manifest() {
+            local file="$1"
+            shift
+            if LC_ALL=C grep -Evq '^[0-9a-f]{64}  [A-Za-z0-9._-]+$' "$file"; then
+              echo "::error::$file has a line that is not a SHA-256, two spaces and a file name."
+              exit 1
+            fi
+            diff <(printf '%s\n' "$@" | LC_ALL=C sort) <(cut -c 67- "$file" | LC_ALL=C sort) \
+              || { echo "::error::$file does not name exactly the $# expected files, once each."; exit 1; }
+          }
+          read -ra subjects <<< "$SUBJECTS"
+          # Part 1: subjects/ holds exactly the 21 expected files.
+          diff <(printf '%s\n' "${subjects[@]}" | LC_ALL=C sort) <(find . -mindepth 1 | sed 's|^\./||' | LC_ALL=C sort) \
+            || { echo "::error::subjects/ does not hold exactly the ${#subjects[@]} expected files."; exit 1; }
+          # Part 2: the manifest names exactly those files. Part 3: every hash matches.
+          require_exact_manifest ../subjects.sha256 "${subjects[@]}"
+          sha256sum --check --strict ../subjects.sha256
+          # Part 4: these are the files of the build job of this run.
+          [[ "$SUBJECTS_DIGEST" =~ ^[0-9a-f]{64}$ ]] || { echo "::error::The build job gave no SHA-256 as subjects_digest."; exit 1; }
+          [[ "$(sha256sum < ../subjects.sha256 | cut -d ' ' -f 1)" == "$SUBJECTS_DIGEST" ]] \
+            || { echo "::error::subjects.sha256 is not the manifest that the build job wrote."; exit 1; }
+      - name: Create a draft release, or reuse the one release of the tag
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          # This job can write to the repository, so the list also has the drafts.
+          count="$(gh api --paginate "repos/$GITHUB_REPOSITORY/releases?per_page=100" \
+            | jq -s --arg tag "$TAG" '[.[][] | select(.tag_name == $tag)] | length')"
+          case "$count" in
+            0)
+              gh release create "$TAG" --repo "$GITHUB_REPOSITORY" --draft --verify-tag --title "kai $TAG" \
+                --notes "Archives of kai $TAG for macOS, Linux and Windows. checksums.txt has the SHA-256 of each archive, and executables.txt has the SHA-256 of the executable in each."
+              ;;
+            1) echo "$TAG has a release already." ;;
+            *) echo "::error::$TAG has $count releases. It must have one."; exit 1 ;;
+          esac
+      - name: Reconcile the assets of the release
+        id: reconcile
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          read -ra expected <<< "$ARCHIVES checksums.txt executables.txt"
+          release="$(gh release view "$TAG" --repo "$GITHUB_REPOSITORY" --json isDraft,assets)"
+          draft="$(jq -r .isDraft <<< "$release")"
+          # Every asset that exists must be an expected file with the bytes of the local file. Nothing is
+          # uploaded before all of them are compared, and no asset is ever deleted or replaced.
+          existing="$RUNNER_TEMP/existing"
+          mkdir "$existing"
+          for name in $(jq -r '.assets[].name' <<< "$release"); do
+            [[ " ${expected[*]} " == *" $name "* ]] || { echo "::error::The release $TAG has an unexpected asset: $name"; exit 1; }
+            gh release download "$TAG" --repo "$GITHUB_REPOSITORY" --pattern "$name" --dir "$existing"
+            cmp "$existing/$name" "subjects/$name" || { echo "::error::The asset $name of the release $TAG differs from this build."; exit 1; }
+          done
+          for name in "${expected[@]}"; do
+            [[ ! -e "$existing/$name" ]] || continue
+            [[ "$draft" == true ]] || { echo "::error::The published release $TAG has no $name. Nothing is uploaded to a published release."; exit 1; }
+            gh release upload "$TAG" "subjects/$name" --repo "$GITHUB_REPOSITORY"
+          done
+          echo "draft=$draft" >> "$GITHUB_OUTPUT"
+      - name: Download the eight assets again and compare them
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          read -ra expected <<< "$ARCHIVES checksums.txt executables.txt"
+          assets="$RUNNER_TEMP/assets"
+          gh release download "$TAG" --repo "$GITHUB_REPOSITORY" --dir "$assets"
+          diff <(printf '%s\n' "${expected[@]}" | LC_ALL=C sort) <(find "$assets" -mindepth 1 | sed 's|.*/||' | LC_ALL=C sort) \
+            || { echo "::error::The release $TAG does not hold exactly the eight expected assets."; exit 1; }
+          for name in "${expected[@]}"; do
+            [[ "$(sha256sum < "$assets/$name")" == "$(sha256sum < "subjects/$name")" ]] \
+              || { echo "::error::The asset $name of the release $TAG differs from this build."; exit 1; }
+          done
+      - name: Publish the draft
+        env:
+          GH_TOKEN: ${{ github.token }}
+          DRAFT: ${{ steps.reconcile.outputs.draft }}
+        run: |
+          set -euo pipefail
+          if [[ "$DRAFT" == true ]]; then
+            gh release edit "$TAG" --repo "$GITHUB_REPOSITORY" --draft=false
+          else
+            echo "The release $TAG is published already, with the same eight assets."
+          fi
+
+  npm:
+    needs: [build, verify, github-release]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    environment: npm
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - name: Set TAG and VERSION
+        run: |
+          set -euo pipefail
+          # TAG (v1.2.3) names the Git ref, the release and what kai --version prints. VERSION (1.2.3)
+          # names the files and the npm versions. The file lists come from VERSION, never from a directory.
+          TAG="$GITHUB_REF_NAME"
+          [[ "$TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]] || { echo "::error::The tag must look like v1.2.3."; exit 1; }
+          VERSION="${TAG#v}"
+          archives="" executables="" tarballs=""
+          for target in darwin_amd64 darwin_arm64 linux_amd64 linux_arm64; do
+            archives+="kai_${VERSION}_$target.tar.gz "
+            executables+="kai_${VERSION}_$target "
+          done
+          for target in windows_amd64 windows_arm64; do
+            archives+="kai_${VERSION}_$target.zip "
+            executables+="kai_${VERSION}_$target.exe "
+          done
+          # The wrapper is last, so npm gets it after the six packages that it names.
+          for package in kai-darwin-arm64 kai-darwin-x64 kai-linux-arm64 kai-linux-x64 kai-win32-arm64 kai-win32-x64 kai; do
+            tarballs+="kaizen-ai-systems-$package-$VERSION.tgz "
+          done
+          {
+            echo "TAG=$TAG"
+            echo "VERSION=$VERSION"
+            echo "ARCHIVES=$archives"
+            echo "EXECUTABLES=$executables"
+            echo "TARBALLS=$tarballs"
+            echo "SUBJECTS=$archives$executables${tarballs}checksums.txt executables.txt"
+          } >> "$GITHUB_ENV"
+      - name: Set up Node
+        uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444 # v5
+        with:
+          node-version: "^22.14.0"
+      - name: Install the pinned npm
+        run: npm install --global npm@11.19.1
+      - name: Download the release files
+        uses: actions/download-artifact@634f93cb2916e3fdff6788551b99b062d0335ce0 # v5
+        with:
+          name: release-files
+      - name: Inventory check
+        working-directory: subjects
+        env:
+          SUBJECTS_DIGEST: ${{ needs.build.outputs.subjects_digest }}
+        run: |
+          set -euo pipefail
+          # require_exact_manifest FILE NAME... fails unless FILE has one line "<sha256>  <name>" for each
+          # NAME and nothing else: no other name, no name twice, no path and no empty line.
+          require_exact_manifest() {
+            local file="$1"
+            shift
+            if LC_ALL=C grep -Evq '^[0-9a-f]{64}  [A-Za-z0-9._-]+$' "$file"; then
+              echo "::error::$file has a line that is not a SHA-256, two spaces and a file name."
+              exit 1
+            fi
+            diff <(printf '%s\n' "$@" | LC_ALL=C sort) <(cut -c 67- "$file" | LC_ALL=C sort) \
+              || { echo "::error::$file does not name exactly the $# expected files, once each."; exit 1; }
+          }
+          read -ra subjects <<< "$SUBJECTS"
+          # Part 1: subjects/ holds exactly the 21 expected files.
+          diff <(printf '%s\n' "${subjects[@]}" | LC_ALL=C sort) <(find . -mindepth 1 | sed 's|^\./||' | LC_ALL=C sort) \
+            || { echo "::error::subjects/ does not hold exactly the ${#subjects[@]} expected files."; exit 1; }
+          # Part 2: the manifest names exactly those files. Part 3: every hash matches.
+          require_exact_manifest ../subjects.sha256 "${subjects[@]}"
+          sha256sum --check --strict ../subjects.sha256
+          # Part 4: these are the files of the build job of this run.
+          [[ "$SUBJECTS_DIGEST" =~ ^[0-9a-f]{64}$ ]] || { echo "::error::The build job gave no SHA-256 as subjects_digest."; exit 1; }
+          [[ "$(sha256sum < ../subjects.sha256 | cut -d ' ' -f 1)" == "$SUBJECTS_DIGEST" ]] \
+            || { echo "::error::subjects.sha256 is not the manifest that the build job wrote."; exit 1; }
+      - name: Publish the seven packages
+        run: |
+          set -euo pipefail
+          # published_integrity PACKAGE prints the integrity that npm serves for PACKAGE@VERSION, or absent.
+          published_integrity() {
+            local answer
+            if answer="$(npm view "$1@$VERSION" dist.integrity --json --prefer-online)"; then
+              jq -er strings <<< "$answer"
+            elif [[ "$(jq -r .error.code <<< "$answer")" == E404 ]]; then
+              echo absent
+            else
+              echo "::error::npm did not answer for $1@$VERSION." >&2
+              return 1
+            fi
+          }
+          for name in $TARBALLS; do
+            package="${name#kaizen-ai-systems-}"
+            package="${package%"-$VERSION.tgz"}"
+            package="@kaizen-ai-systems/$package"
+            integrity="$(jq -er --arg name "$name" '.[$name] | strings' npm-integrity.json)"
+            published="$(published_integrity "$package")"
+            case "$published" in
+              "$integrity") echo "$package@$VERSION is published already." ;;
+              # Absent does not mean that npm accepts the version. A refusal ends the job, whatever its reason.
+              # By default npm itself sends a request again after an HTTP 5xx answer, so that is turned off.
+              absent) npm publish "./subjects/$name" --provenance --access public --fetch-retries=0 ;;
+              *) echo "::error::$package@$VERSION is published with other content."; exit 1 ;;
+            esac
+          done
+          # All seven must be there. npm can serve a new version with a delay, so an absent one is read again.
+          reads=30
+          for name in $TARBALLS; do
+            package="${name#kaizen-ai-systems-}"
+            package="${package%"-$VERSION.tgz"}"
+            package="@kaizen-ai-systems/$package"
+            integrity="$(jq -er --arg name "$name" '.[$name] | strings' npm-integrity.json)"
+            published="$(published_integrity "$package")"
+            while [[ "$published" == absent && "$reads" -gt 0 ]]; do
+              reads=$((reads - 1))
+              sleep 10
+              published="$(published_integrity "$package")"
+            done
+            [[ "$published" == "$integrity" ]] || { echo "::error::npm does not serve $package@$VERSION with the integrity of this build."; exit 1; }
+          done
+
+  verify-completed:
+    if: github.event_name == 'workflow_dispatch' && startsWith(github.ref, 'refs/tags/v')
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    permissions:
+      contents: read
+      attestations: read
+    steps:
+      - name: Set TAG and VERSION
+        run: |
+          set -euo pipefail
+          # TAG (v1.2.3) names the Git ref, the release and what kai --version prints. VERSION (1.2.3)
+          # names the files and the npm versions. The file lists come from VERSION, never from a directory.
+          TAG="$GITHUB_REF_NAME"
+          [[ "$TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]] || { echo "::error::The tag must look like v1.2.3."; exit 1; }
+          VERSION="${TAG#v}"
+          archives="" executables="" tarballs=""
+          for target in darwin_amd64 darwin_arm64 linux_amd64 linux_arm64; do
+            archives+="kai_${VERSION}_$target.tar.gz "
+            executables+="kai_${VERSION}_$target "
+          done
+          for target in windows_amd64 windows_arm64; do
+            archives+="kai_${VERSION}_$target.zip "
+            executables+="kai_${VERSION}_$target.exe "
+          done
+          # The wrapper is last, so npm gets it after the six packages that it names.
+          for package in kai-darwin-arm64 kai-darwin-x64 kai-linux-arm64 kai-linux-x64 kai-win32-arm64 kai-win32-x64 kai; do
+            tarballs+="kaizen-ai-systems-$package-$VERSION.tgz "
+          done
+          {
+            echo "TAG=$TAG"
+            echo "VERSION=$VERSION"
+            echo "ARCHIVES=$archives"
+            echo "EXECUTABLES=$executables"
+            echo "TARBALLS=$tarballs"
+            echo "SUBJECTS=$archives$executables${tarballs}checksums.txt executables.txt"
+          } >> "$GITHUB_ENV"
+      - name: Download the eight release assets
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          read -ra expected <<< "$ARCHIVES checksums.txt executables.txt"
+          mkdir public
+          gh release download "$TAG" --repo kaizen-ai-systems/kai-cli --dir public
+          diff <(printf '%s\n' "${expected[@]}" | LC_ALL=C sort) <(find public -mindepth 1 | sed 's|.*/||' | LC_ALL=C sort) \
+            || { echo "::error::The release $TAG does not hold exactly the eight expected assets."; exit 1; }
+      - name: Check the entries of checksums.txt
+        run: |
+          set -euo pipefail
+          # require_exact_manifest FILE NAME... fails unless FILE has one line "<sha256>  <name>" for each
+          # NAME and nothing else: no other name, no name twice, no path and no empty line.
+          require_exact_manifest() {
+            local file="$1"
+            shift
+            if LC_ALL=C grep -Evq '^[0-9a-f]{64}  [A-Za-z0-9._-]+$' "$file"; then
+              echo "::error::$file has a line that is not a SHA-256, two spaces and a file name."
+              exit 1
+            fi
+            diff <(printf '%s\n' "$@" | LC_ALL=C sort) <(cut -c 67- "$file" | LC_ALL=C sort) \
+              || { echo "::error::$file does not name exactly the $# expected files, once each."; exit 1; }
+          }
+          read -ra names <<< "$ARCHIVES"
+          require_exact_manifest public/checksums.txt "${names[@]}"
+      - name: Check the hashes of the archives
+        working-directory: public
+        run: sha256sum --check --strict checksums.txt
+      - name: Extract the six executables
+        run: |
+          set -euo pipefail
+          # extract_executable ARCHIVE FILE unpacks ARCHIVE into a new directory and moves its executable to
+          # FILE. The archive must hold exactly kai (or kai.exe), LICENSE and README.md.
+          extract_executable() {
+            local archive="$1" file="$2" member=kai directory entries
+            directory="$(mktemp -d "$RUNNER_TEMP/archive.XXXXXX")"
+            if [[ "$archive" == *.zip ]]; then
+              member=kai.exe
+              entries="$(unzip -Z1 "$archive")"
+            else
+              entries="$(tar -tzf "$archive")"
+            fi
+            diff <(printf '%s\n' LICENSE README.md "$member") <(LC_ALL=C sort <<< "$entries") \
+              || { echo "::error::$archive does not hold exactly $member, LICENSE and README.md."; exit 1; }
+            if [[ "$archive" == *.zip ]]; then
+              unzip -q "$archive" -d "$directory"
+            else
+              tar -xzf "$archive" -C "$directory"
+            fi
+            [[ -f "$directory/$member" && ! -L "$directory/$member" ]] \
+              || { echo "::error::$member in $archive is not a regular file."; exit 1; }
+            mv "$directory/$member" "$file"
+          }
+          read -ra archives <<< "$ARCHIVES"
+          read -ra executables <<< "$EXECUTABLES"
+          for i in "${!archives[@]}"; do
+            extract_executable "public/${archives[$i]}" "public/${executables[$i]}"
+          done
+      - name: Check the entries of executables.txt
+        run: |
+          set -euo pipefail
+          # require_exact_manifest FILE NAME... fails unless FILE has one line "<sha256>  <name>" for each
+          # NAME and nothing else: no other name, no name twice, no path and no empty line.
+          require_exact_manifest() {
+            local file="$1"
+            shift
+            if LC_ALL=C grep -Evq '^[0-9a-f]{64}  [A-Za-z0-9._-]+$' "$file"; then
+              echo "::error::$file has a line that is not a SHA-256, two spaces and a file name."
+              exit 1
+            fi
+            diff <(printf '%s\n' "$@" | LC_ALL=C sort) <(cut -c 67- "$file" | LC_ALL=C sort) \
+              || { echo "::error::$file does not name exactly the $# expected files, once each."; exit 1; }
+          }
+          read -ra names <<< "$EXECUTABLES"
+          require_exact_manifest public/executables.txt "${names[@]}"
+      - name: Check the hashes of the executables
+        working-directory: public
+        run: sha256sum --check --strict executables.txt
+      - name: Compare the seven npm packages with the registry
+        run: |
+          set -euo pipefail
+          for name in $TARBALLS; do
+            package="${name#kaizen-ai-systems-}"
+            package="${package%"-$VERSION.tgz"}"
+            package="@kaizen-ai-systems/$package"
+            npm pack "$package@$VERSION" --pack-destination public
+            served="$(npm view "$package@$VERSION" dist.integrity --json --prefer-online | jq -er strings)"
+            [[ "sha512-$(openssl dgst -sha512 -binary "public/$name" | openssl base64 -A)" == "$served" ]] \
+              || { echo "::error::$name does not have the integrity that npm reports."; exit 1; }
+          done
+      - name: Verify the attestation of each subject
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          for name in $SUBJECTS; do
+            gh attestation verify "public/$name" --repo kaizen-ai-systems/kai-cli \
+              --signer-workflow kaizen-ai-systems/kai-cli/.github/workflows/kai-cli-release.yml \
+              --source-ref "refs/tags/$TAG" --source-digest "$GITHUB_SHA" \
+              --deny-self-hosted-runners \
+              || { echo "::error::$name has no attestation of this workflow for $TAG and this commit."; exit 1; }
+          done
